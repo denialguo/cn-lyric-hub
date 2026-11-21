@@ -1,7 +1,7 @@
 import site from '../lib/site.json';
 import { selectedLineTranslation, matchesLine } from '../lib/lineAnchors';
 import React, { useEffect, useState, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { Music, Info, Type, Plus, Minus, RotateCcw } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { tify, sify } from 'chinese-conv'; 
@@ -15,6 +15,8 @@ import Navbar from '../components/Navbar';
 import LyricLine from '../components/LyricLine';
 import LineSidebar from '../components/LineSidebar';
 import RelatedSongs from '../components/RelatedSongs';
+import LineActions from '../components/LineActions';
+import { lineElementId, parseLineHash, resolveLine } from '../lib/lineLinks';
 import { youtubeId } from '../lib/youtube';
 import { loadCues } from '../lib/timingData';
 import { recordView } from '../lib/recentlyViewed';
@@ -91,6 +93,8 @@ const SongPage = () => {
   const { slug } = useParams();
   const { user, profile } = useAuth();
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const [flashLine, setFlashLine] = useState(null);
   const { scriptMode, toggleScript, lyricColors, setLyricColors } = useTheme(); 
   
   const [song, setSong] = useState(() => readPrerenderedPage('song', slug));
@@ -240,6 +244,21 @@ const SongPage = () => {
 
   // Only a real, loaded song counts as viewed.
   useEffect(() => { if (song?.slug && song.slug === slug) recordView(song); }, [song, slug]);
+
+  // Deep link (#line-14-ab12): scroll to the line once the lyrics are on screen and flash it.
+  useEffect(() => {
+    const parsed = parseLineHash(hash);
+    if (!parsed || !song?.lyrics_chinese) return;
+    const index = resolveLine(song.lyrics_chinese.split('\n'), parsed);
+    if (index < 0) return;
+    let timer;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(lineElementId(index))?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      setFlashLine(index);
+      timer = setTimeout(() => setFlashLine(null), 2800);
+    });
+    return () => { window.cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [hash, song?.lyrics_chinese, song?.slug]);
 
   const updateSize = (type, increment) => {
     setFontSettings(prev => {
@@ -551,8 +570,8 @@ const SongPage = () => {
               if (!line.trim() && !activeTranslation.trim()) return <div key={index} className="h-6"></div>;
 
               return (
-                <LyricLine
-                    key={index}
+                <div key={index} id={lineElementId(index)} className={`group/line relative scroll-mt-24 rounded-xl transition-shadow duration-700 ${flashLine === index ? 'ring-2 ring-primary shadow-[0_0_0_6px_rgb(var(--color-primary-rgb)/0.15)]' : ''}`}>
+                  <LyricLine
                     index={index}
                     originalText={line}
                     pinyin={py}
@@ -561,7 +580,10 @@ const SongPage = () => {
                     fontSettings={fontSettings}
                     lyricColors={lyricColors}
                     onClick={handleLineClick}
-                />
+                  />
+                  <LineActions index={index} canonical={canonicalLines[index] || ''}
+                    line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }} />
+                </div>
               );
             });
             })()}

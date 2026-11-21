@@ -1,0 +1,44 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Share2, Copy, Link2, Image as ImageIcon } from 'lucide-react';
+import { useToast } from '../context/ToastContext';
+import { lineCopyText, buildLineHash } from '../lib/lineLinks';
+
+const item = 'flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm text-slate-200 hover:bg-slate-800 focus:bg-slate-800 outline-none';
+
+/** Per-line share menu: copy the text, copy a deep link, or open the share card. Lives outside the line's own button. */
+export default function LineActions({ index, canonical, line, onCard }) {
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = event => { if (!ref.current?.contains(event.target)) setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+
+  const copy = async (text, message) => {
+    setOpen(false);
+    try { await navigator.clipboard.writeText(text); toast.success(message); }
+    catch { toast.error('Couldn’t copy. Select the text and copy it manually.'); }
+  };
+  const url = () => `${window.location.origin}${window.location.pathname}${buildLineHash(index, canonical)}`;
+
+  return (
+    <div ref={ref} className="absolute right-1 top-1 z-10" onKeyDown={event => { if (event.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus(); } }}>
+      <button type="button" aria-label={`Share line ${index + 1}`} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(value => !value)}
+        className={`inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-400 transition-opacity hover:text-white focus-visible:opacity-100 group-hover/line:opacity-100 ${open ? 'opacity-100' : 'opacity-40 md:opacity-0'}`}>
+        <Share2 size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-1 w-56 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 py-1 shadow-2xl">
+          <button role="menuitem" type="button" className={item} onClick={() => copy(lineCopyText(line), 'Line copied')}><Copy size={14} aria-hidden="true" /> Copy line</button>
+          <button role="menuitem" type="button" className={item} onClick={() => copy(lineCopyText(line, { full: true }), 'Line with pinyin and English copied')}><Copy size={14} aria-hidden="true" /> Copy with pinyin &amp; English</button>
+          <button role="menuitem" type="button" className={item} onClick={() => copy(url(), 'Link to this line copied')}><Link2 size={14} aria-hidden="true" /> Copy link to line</button>
+          {onCard && <button role="menuitem" type="button" className={item} onClick={() => { setOpen(false); onCard(index); }}><ImageIcon size={14} aria-hidden="true" /> Share card…</button>}
+        </div>
+      )}
+    </div>
+  );
+}
