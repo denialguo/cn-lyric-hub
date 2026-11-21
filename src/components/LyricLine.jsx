@@ -11,7 +11,9 @@ const LyricLine = ({
   isActive, 
   fontSettings = { pinyin: 3, zh: 5, en: 3 },
   lyricColors = { pinyin: 'default', hanzi: 'default', english: 'default' },
-  onClick 
+  onClick,
+  label,
+  popup = true,
 }) => {
 
   // 7 steps (0-6): each row scales independently
@@ -91,9 +93,10 @@ const LyricLine = ({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`Line ${index + 1}: ${originalText}. ${showTranslation ? translatedText : ''} View translations and discussion`}
-      aria-haspopup="dialog"
-      aria-expanded={isActive}
+      aria-label={label ?? `Line ${index + 1}: ${originalText}. ${showTranslation ? translatedText : ''} View translations and discussion`}
+      aria-haspopup={popup ? 'dialog' : undefined}
+      aria-expanded={popup ? isActive : undefined}
+      aria-current={!popup && isActive ? 'true' : undefined}
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(index); }
       }}

@@ -16,6 +16,8 @@ import LyricLine from '../components/LyricLine';
 import LineSidebar from '../components/LineSidebar';
 import RelatedSongs from '../components/RelatedSongs';
 import { youtubeId } from '../lib/youtube';
+import { loadCues } from '../lib/timingData';
+import { isAdmin } from '../lib/identity';
 import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
@@ -86,7 +88,7 @@ const ColorRow = ({ label, type, lyricColors, updateColor }) => {
 
 const SongPage = () => {
   const { slug } = useParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const { scriptMode, toggleScript, lyricColors, setLyricColors } = useTheme(); 
   
@@ -523,6 +525,9 @@ const SongPage = () => {
                     </AnimatePresence>
                  </div>
 
+                 {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
+                   <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>
+                 )}
                  <button onClick={() => navigate(`/edit/${song.id}`)} className="min-h-11 text-xs text-slate-400 hover:text-primary ml-2">Suggest Edit</button>
              </div>
            </div>
