@@ -16,7 +16,9 @@ import LyricLine from '../components/LyricLine';
 import LineSidebar from '../components/LineSidebar';
 import RelatedSongs from '../components/RelatedSongs';
 import LineActions from '../components/LineActions';
-import { lineElementId, parseLineHash, resolveLine } from '../lib/lineLinks';
+import ShareCardDialog from '../components/ShareCardDialog';
+import SongShare from '../components/SongShare';
+import { lineElementId, parseLineHash, resolveLine, buildLineHash } from '../lib/lineLinks';
 import { youtubeId } from '../lib/youtube';
 import { loadCues } from '../lib/timingData';
 import { recordView } from '../lib/recentlyViewed';
@@ -95,6 +97,7 @@ const SongPage = () => {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const [flashLine, setFlashLine] = useState(null);
+  const [cardLine, setCardLine] = useState(null);
   const { scriptMode, toggleScript, lyricColors, setLyricColors } = useTheme(); 
   
   const [song, setSong] = useState(() => readPrerenderedPage('song', slug));
@@ -548,6 +551,7 @@ const SongPage = () => {
                     </AnimatePresence>
                  </div>
 
+                 <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>
                  )}
@@ -582,7 +586,8 @@ const SongPage = () => {
                     onClick={handleLineClick}
                   />
                   <LineActions index={index} canonical={canonicalLines[index] || ''}
-                    line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }} />
+                    line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
+                    onCard={setCardLine} />
                 </div>
               );
             });
@@ -693,6 +698,12 @@ const SongPage = () => {
         </AnimatePresence>
       </div>
       <RelatedSongs song={song} />
+      {cardLine !== null && <ShareCardDialog onClose={() => setCardLine(null)} data={{
+        title: displayTitle, artist: primaryArtist,
+        original: chineseLines[cardLine] || '', pinyin: fontSettings.pinyin >= 0 ? pinyinLines[cardLine] || '' : '',
+        english: englishLines[cardLine] || '',
+        url: `${window.location.origin}/song/${song.slug}${buildLineHash(cardLine, canonicalLines[cardLine] || '')}`,
+      }} />}
     </div>
   );
 };
