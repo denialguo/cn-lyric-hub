@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -112,6 +112,7 @@ const AdminDashboard = () => {
             <h1 className="text-3xl font-bold text-white flex items-center gap-3">
                 <AlertCircle className="text-primary" /> Admin Dashboard
             </h1>
+            <Link to="/admin/health" className="self-start min-h-11 inline-flex items-center text-sm text-primary hover:underline">Catalogue health: what to fix next →</Link>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">

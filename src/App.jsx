@@ -22,6 +22,7 @@ const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const CataloguePage = lazy(() => import('./pages/CataloguePage'));
 const ArtistPage = lazy(() => import('./pages/ArtistPage'));
 const KaraokePage = lazy(() => import('./pages/KaraokePage'));
+const CatalogueHealthPage = lazy(() => import('./pages/CatalogueHealthPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 const FaqPage = lazy(() => import('./pages/FaqPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
@@ -54,6 +55,7 @@ const App = () => {
               <Route path="/add" element={<AddSongPage />} />
               <Route path="/edit/:id" element={<EditSongPage />} />
               <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/admin/health" element={<CatalogueHealthPage />} />
               <Route path="/admin/review/:id" element={<EditSongPage isReviewMode={true} />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/user/:username" element={<PublicProfile />} />

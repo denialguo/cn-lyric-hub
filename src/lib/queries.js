@@ -235,11 +235,12 @@ export async function searchArtists(term, { limit = 5 } = {}) {
  * Every row of a table, paged past the 1000-row cap.
  * StatsPage silently analysed 1000 of 1608 songs without this.
  */
-export async function fetchAllRows(table, select, { pageSize = PAGE_CAP, max = 100000 } = {}) {
+export async function fetchAllRows(table, select, { pageSize = PAGE_CAP, max = 100000, strict = false } = {}) {
   let all = [];
   for (let from = 0; from < max; from += pageSize) {
     const { data, error } = await supabase.from(table).select(select).range(from, from + pageSize - 1);
     if (error) {
+      if (strict) throw error; // a partial read would make a report look healthier than it is
       console.error(`fetchAllRows(${table}) failed:`, error.message);
       break;
     }
@@ -354,4 +355,17 @@ export async function songsByIds(ids) {
   if (error) { console.error('songsByIds failed:', error.message); return []; }
   const order = new Map(ids.map((id, i) => [id, i]));
   return (data || []).sort((a, b) => order.get(a.id) - order.get(b.id));
+}
+
+/** Everything the admin health dashboard needs, read-only. Throws on any failed page. */
+export async function catalogueHealthData() {
+  const all = (table, select) => fetchAllRows(table, select, { strict: true });
+  const [songs, artists, songArtists, lineTranslations, lineComments, songComments, likes] = await Promise.all([
+    all('songs', '*'), all('artists', 'id,name_en,name_zh'), all('song_artists', 'id,song_id,artist_id,role'),
+    all('line_translations', 'id,song_id'), all('line_comments', 'id,song_id'), all('comments', 'id,song_id'),
+    all('song_likes', 'song_id'),
+  ]);
+  const likeCounts = new Map();
+  for (const { song_id } of likes) likeCounts.set(song_id, (likeCounts.get(song_id) || 0) + 1);
+  return { songs, artists, songArtists, lineTranslations, lineComments, songComments, likeCounts };
 }
