@@ -14,6 +14,7 @@ import CommentsSection from '../components/CommentsSection';
 import Navbar from '../components/Navbar';
 import LyricLine from '../components/LyricLine';
 import LineSidebar from '../components/LineSidebar';
+import RelatedSongs from '../components/RelatedSongs';
 import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
@@ -666,6 +667,7 @@ const SongPage = () => {
         )}
         </AnimatePresence>
       </div>
+      <RelatedSongs song={song} />
     </div>
   );
 };

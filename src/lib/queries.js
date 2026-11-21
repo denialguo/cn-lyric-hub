@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient';
 import { sify, tify } from 'chinese-conv';
 import { recentActivityIds } from './recentActivity.js';
+import { artistNames, primaryArtistName } from './related.js';
 
 /**
  * The shared data-access seam.
@@ -283,4 +284,30 @@ export async function songContributions(table, songId, columns) {
     rows.push(...data);
     if (data.length < PAGE_CAP) return { data: rows, error: null };
   }
+}
+
+/**
+ * Candidates for the song page's "More by" / "Related" sections: the primary artist's
+ * songs, collaborators' songs, shared-tag songs, plus a small recent pool so a song
+ * with no artist or tag overlap still has somewhere to send the reader.
+ * Selection itself lives in related.js. Never throws; a failed leg is just empty.
+ *
+ * ponytail: the fallback pool is recency-gated, not like-ranked; swap in a top-N RPC
+ * when likes outgrow what trendingSongs can scan.
+ */
+export async function relatedCandidates(song) {
+  const primary = primaryArtistName(song);
+  const collaborators = artistNames(song).filter(name => name !== primary).slice(0, 2);
+  const tagged = song.tags?.length
+    ? supabase.from('songs').select(CARD_COLUMNS).overlaps('tags', song.tags).limit(30).then(r => r.data || [])
+    : Promise.resolve([]);
+  const [artist, collab, tag, recent] = await Promise.all([
+    primary ? songsByArtist(primary) : { songs: [] },
+    Promise.all(collaborators.map(name => songsByArtist(name))),
+    tagged,
+    listSongs({ pageSize: 24 }),
+  ]);
+  const artistSongs = artist.songs || [];
+  const pool = [...collab.flatMap(r => r.songs || []), ...tag, ...(recent.songs || [])];
+  return { artistSongs, pool, translated: await translatedSongIds([...artistSongs, ...pool].map(s => s.id)) };
 }

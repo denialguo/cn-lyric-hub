@@ -28,6 +28,8 @@ require('dotenv').config();
 const { origin: DOMAIN } = require('../src/lib/site.json');
 // Titles/descriptions are shared with the React pages (Node >=20.19 can require ESM).
 const meta = require('../src/lib/pageMeta.js');
+const { repeatsOriginal } = require('../src/lib/multilingual.js');
+const { moreByArtist, relatedSongs, primaryArtistName, artistNames } = require('../src/lib/related.js');
 const DIST = './dist';
 
 const url = process.env.VITE_SUPABASE_URL;
@@ -97,7 +99,16 @@ function render(template, { title, description, canonical, ogImage, ogType, stru
   return html;
 }
 
-function songBody(song, chineseLines, pinyinLines, englishLines) {
+/** Crawlable "More by" / "Related" link lists; the SPA renders the same sections as cards. */
+function relatedSection(heading, songs) {
+  if (!songs || !songs.length) return '';
+  return `<section class="mt-12"><h2 class="text-xl font-bold mb-4">${esc(heading)}</h2><ul class="space-y-2">` +
+    songs.map(s => `<li><a class="text-primary" href="/song/${esc(encodeURIComponent(s.slug))}">${esc(s.title_zh || s.title_en || 'Untitled')}</a>` +
+      `<span class="text-slate-400"> — ${esc(s.artist_en || s.artist_zh || '')}</span></li>`).join('') +
+    `</ul></section>`;
+}
+
+function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
   const artist = song.artist_en || song.artist_zh || 'Unknown';
   const displayTitle = song.title_zh || song.title_en || 'Untitled';
 
@@ -113,7 +124,7 @@ function songBody(song, chineseLines, pinyinLines, englishLines) {
         (zh ? `<p class="text-2xl font-medium text-slate-200">${esc(zh)}</p>` : '') +
         (py ? `<p class="text-xs text-slate-500">${esc(py)}</p>` : '') +
         // No "translation unavailable" filler — an absent translation renders nothing.
-        (en ? `<p class="text-sm text-slate-400">${esc(en)}</p>` : '') +
+        (en && !repeatsOriginal(zh, en) ? `<p class="text-sm text-slate-400">${esc(en)}</p>` : '') +
         `</div>`
     );
   }
@@ -130,11 +141,18 @@ function songBody(song, chineseLines, pinyinLines, englishLines) {
     `<div class="space-y-4">${lines.join('')}</div>` +
     (song.bio ? `<section class="mt-16"><h2 class="text-xl font-bold mb-4">About This Song</h2><p class="text-slate-300 whitespace-pre-wrap">${esc(song.bio)}</p></section>` : '') +
     (song.credits ? `<section class="mt-10"><h2 class="text-xl font-bold mb-4">Credits</h2><p class="text-slate-300 whitespace-pre-wrap">${esc(song.credits)}</p></section>` : '') +
+    relatedSection(`More by ${primaryArtistName(song)}`, related.more) +
+    relatedSection('Related songs', related.related) +
     `</main></div>`
   );
 }
 
-function songPage(template, song) {
+const hasTranslation = song => {
+  const originals = (song.lyrics_chinese || '').split('\n');
+  return (song.lyrics_english || '').split('\n').some((line, i) => line.trim() && !repeatsOriginal(originals[i], line));
+};
+
+function songPage(template, song, related) {
   const chineseLines = (song.lyrics_chinese || '').split('\n');
   const pinyinLines = (song.lyrics_pinyin || '').split('\n');
   const englishLines = (song.lyrics_english || '').split('\n');
@@ -175,7 +193,7 @@ function songPage(template, song) {
         ],
       },
     ],
-    body: songBody(song, chineseLines, pinyinLines, englishLines),
+    body: songBody(song, chineseLines, pinyinLines, englishLines, related),
     pageData: { type: 'song', key: song.slug, data: song },
   });
 }
@@ -320,14 +338,21 @@ async function main() {
 
   for (const song of songs) {
     if (!song.slug) continue;
-
-    const names = new Set([song.artist_en, song.artist_zh].flatMap(col => (col || '').split(',').map(name => name.trim())).filter(Boolean));
-    for (const name of names) {
+    for (const name of artistNames(song)) {
       if (!artists.has(name)) artists.set(name, []);
       artists.get(name).push(song);
     }
+  }
 
-    writePage(path.join('song', song.slug), songPage(template, song));
+  // Link scoring needs the whole catalogue, so it runs after the artist index exists.
+  const flagged = songs.filter(song => song.slug).map(song => ({
+    ...song,
+    hasTranslation: hasTranslation(song),
+  }));
+  for (const song of flagged) {
+    const more = moreByArtist(song, artists.get(primaryArtistName(song)) || []);
+    const related = relatedSongs(song, flagged, { exclude: more.map(m => m.id) });
+    writePage(path.join('song', song.slug), songPage(template, song, { more, related }));
     done++;
   }
 

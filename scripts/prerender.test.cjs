@@ -119,6 +119,16 @@ test('title templates', async () => {
   }
 });
 
+test('English-language songs render each line once, and copies of the original are not a translation', () => {
+  const song = { slug: 'eng', title_en: 'Song', artist_en: 'Band', lyrics_chinese: 'Baby cry\nOh', lyrics_english: 'Baby cry\nOh' };
+  const html = songPage(template, song);
+  assert.equal((html.match(/>Baby cry</g) || []).length, 1);
+  assert.equal(titleOf(html), 'Song Lyrics & Pinyin — Band | CN Lyrics');
+  const translated = songPage(template, { ...song, lyrics_chinese: '我爱你\nOh', lyrics_english: 'I love you\nOh' });
+  assert.match(translated, />I love you</);
+  assert.equal((translated.match(/>Oh</g) || []).length, 1);
+});
+
 test('homepage has one WebSite node and the shell matches the shared metadata', async () => {
   const { pages } = await require('./prerender.cjs').cataloguePages(template, [{ id: 1, slug: 'a', title_zh: '歌' }]);
   const { HOME_DESCRIPTION, HOME_TITLE } = await import('../src/lib/pageMeta.js');
@@ -145,4 +155,16 @@ test('no public source contains the old brand', () => {
     .filter(f => /\.(jsx?|html|svg|json|xml|txt)$/.test(f) && !f.endsWith('.test.js'));
   // Built output is covered by check-seo-origin.cjs at the end of `npm run build`.
   for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /CN Lyric Hub/i, file);
+});
+
+test('prerendered song pages carry crawlable More by / Related links', () => {
+  const song = { slug: 'a', title_zh: '甲', artist_en: 'Faye Wong' };
+  const html = songPage(template, song, {
+    more: [{ slug: 'b', title_zh: '乙', artist_en: 'Faye Wong' }],
+    related: [{ slug: 'c d', title_en: 'Third', artist_en: 'Other' }],
+  });
+  assert.match(html, /More by Faye Wong/);
+  assert.match(html, /href="\/song\/b">乙<\/a>/);
+  assert.match(html, /href="\/song\/c%20d">Third<\/a>/);
+  assert.doesNotMatch(songPage(template, song), /More by|Related songs/);
 });
