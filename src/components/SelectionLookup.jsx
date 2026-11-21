@@ -45,7 +45,7 @@ export default function SelectionLookup({ containerSelector }) {
   return (
     <>
       {phrase && !exploring && (
-        <div role="region" aria-label="Selected text" className="fixed bottom-4 left-1/2 z-[150] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-slate-700 bg-slate-900/95 px-3 shadow-2xl backdrop-blur">
+        <div role="region" aria-label="Selected text" className="fixed bottom-20 left-1/2 z-[150] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-slate-700 bg-slate-900/95 px-3 shadow-2xl backdrop-blur">
           <span className="px-2 text-lg text-white">{phrase}</span>
           {pinyin && <span className="hidden text-sm text-cyan-300 sm:inline">{pinyin}</span>}
           <button type="button" onMouseDown={event => event.preventDefault()} onClick={copy} className={button}><Copy size={14} aria-hidden="true" /> Copy</button>

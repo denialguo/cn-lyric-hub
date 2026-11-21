@@ -104,7 +104,7 @@ const ArtistPage = () => {
                 <h1 className="text-4xl md:text-5xl font-black tracking-tight mb-2">{artistName}</h1>
                 {((!loading && !loadError) || songs.length > 0) && <p className="text-slate-400 font-medium flex items-center gap-2">
                     <Disc size={18} /> {songs.length} {songs.length === 1 ? 'song' : 'songs'}
-                    {translated.size > 0 && <span className="text-slate-500">· {translated.size} / {songs.length} translated</span>}
+                    {translated.size > 0 && <button type="button" onClick={() => { setFilter('translated'); document.getElementById('artist-all-songs')?.scrollIntoView({ behavior: 'smooth' }); }} className="min-h-11 text-slate-500 hover:text-primary" title="Show only translated songs">· {translated.size} / {songs.length} translated</button>}
                 </p>}
                 {songs.length > 0 && translated.size > 0 && (
                   <div className="mt-3 h-1.5 w-48 max-w-full rounded-full bg-slate-800" role="img" aria-label={`${translated.size} of ${songs.length} songs have an English translation`}>
@@ -130,8 +130,6 @@ const ArtistPage = () => {
         ) : (
           <>
             {songs.length >= 8 && <Row title="Popular" songs={rankPopular(songs, translated)} likedIds={likedIds} />}
-            {songs.length >= 8 && translated.size > 0 && <Row title="With English translation" songs={applyFilter(songs, 'translated', translated).slice(0, 6)} likedIds={likedIds}
-              action={translated.size > 6 && <button type="button" onClick={() => setFilter('translated')} className="text-sm text-primary hover:underline min-h-11">See all {translated.size}</button>} />}
             {collabs.length > 0 && (
               <section aria-label="Collaborations" className="mb-12">
                 <h2 className="flex items-center gap-2 text-xl font-bold mb-4"><Users size={18} aria-hidden="true" /> Collaborations</h2>
@@ -144,7 +142,7 @@ const ArtistPage = () => {
                 </ul>
               </section>
             )}
-            <section aria-label="All songs">
+            <section id="artist-all-songs" aria-label="All songs" className="scroll-mt-20">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h2 className="text-xl font-bold">All songs</h2>
                 {songs.length > 3 && <div role="group" aria-label="Filter songs" className="flex gap-1 rounded-full border border-slate-800 p-1">

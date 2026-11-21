@@ -20,15 +20,18 @@ export default function TrendingSection() {
       <h2 id="trending-heading" className="flex items-center gap-2 text-xl sm:text-2xl font-semibold text-white tracking-tight mb-4">
         <Flame size={20} aria-hidden="true" className="text-primary" /> Trending now
       </h2>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+      {/* One scrolling row on phones (a 2x2 grid pushed the library two screens down); a 4-up grid from sm. */}
+      <ul className="flex gap-4 overflow-x-auto snap-x pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4 sm:gap-6 sm:overflow-visible">
         {state.songs.map(song => {
           const raw = song.title_zh || song.title_en || 'Untitled';
-          return <SongCard key={song.id}
-            song={{ ...song, display_title: scriptMode === 'traditional' ? tify(raw) : sify(raw) }}
-            hasTranslation={state.translated.has(song.id)}
-            initialLikeCount={song.song_likes?.[0]?.count ?? 0} />;
+          return <li key={song.id} className="w-40 shrink-0 snap-start sm:w-auto">
+            <SongCard
+              song={{ ...song, display_title: scriptMode === 'traditional' ? tify(raw) : sify(raw) }}
+              hasTranslation={state.translated.has(song.id)}
+              initialLikeCount={song.song_likes?.[0]?.count ?? 0} />
+          </li>;
         })}
-      </div>
+      </ul>
     </section>
   );
 }
