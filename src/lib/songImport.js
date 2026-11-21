@@ -1,5 +1,6 @@
 import { isPlainEnglishLine } from './multilingual.js';
 import { youtubeId } from './youtube.js';
+import { MAX_NOTES, MAX_NOTE_LENGTH } from './translatorNotes.js';
 
 // Pure helpers for "Import JSON" on AddSongPage. They only turn pasted JSON into form
 // values; validation, pinyin alignment and submission stay with the existing form.
@@ -78,6 +79,8 @@ export function parseSongJson(text) {
       notes.push({ line: entry.line, note: entry.note.trim() });
     }
   }
+  if (notes.some(entry => entry.note.length > MAX_NOTE_LENGTH)) return fail(`A translator note is longer than ${MAX_NOTE_LENGTH} characters.`);
+  if (notes.length > MAX_NOTES) return fail(`Too many translator notes (max ${MAX_NOTES}).`);
   const song = { title: data.title.trim(), artist: data.artist.trim(), lines };
   for (const key of OPTIONAL) song[key] = isText(data[key]) ? data[key].trim() : null;
   const str = key => isText(data[key]) ? data[key].trim() : '';

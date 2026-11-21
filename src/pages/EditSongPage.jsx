@@ -5,12 +5,14 @@ import { supabase } from '../lib/supabaseClient';
 import TagInput from '../components/TagInput';
 import LyricsEditor from '../components/LyricsEditor';
 import ArtistSearch from '../components/ArtistSearch';
+import TranslatorNotesPanel from '../components/TranslatorNotesPanel';
+import { toReviewNotes, noteCommentRows } from '../lib/translatorNotes';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { confirmLineEdit } from '../lib/lineEdits';
 import { generatePinyin } from '../utils/lyrics';
 import { useArtistSelection } from '../hooks/useArtistSelection';
-import { publishSong, isSlugTaken } from '../lib/queries';
+import { publishSong, isSlugTaken, publishNoteComments } from '../lib/queries';
 import { newSongSlug, uniqueSlug } from '../lib/slugs';
 import { isAdmin, submitterName } from '../lib/identity';
 
@@ -28,6 +30,7 @@ const EditSongPage = ({ isReviewMode = false }) => {
   const [tags, setTags] = useState([]);
   const { selectedArtists, setSelectedArtists, handleSelectArtist, handleRemoveArtist } = useArtistSelection();
   const [originalData, setOriginalData] = useState(null);
+  const [translatorNotes, setTranslatorNotes] = useState([]);
 
   const [formData, setFormData] = useState({
     title_en: '', title_zh: '', cover_url: '', youtube_url: '', slug: '',
@@ -52,6 +55,7 @@ const EditSongPage = ({ isReviewMode = false }) => {
 
       setFormData(song);
       if (song.tags) setTags(song.tags);
+      setTranslatorNotes(isReviewMode ? toReviewNotes(song.translator_notes) : []);
 
       if (!isReviewMode) {
         const { data: linkedArtists, error: artistError } = await supabase
@@ -148,6 +152,10 @@ const EditSongPage = ({ isReviewMode = false }) => {
           isReviewMode ? { submissionId: id } : { songId: id },
         );
         toast.success(isReviewMode ? 'Approved & Published!' : 'Song saved!');
+        if (isReviewMode) {
+          const failed = await publishNoteComments(noteCommentRows(saved.id, user.id, translatorNotes, formData.lyrics_chinese));
+          if (failed) toast.warning(`${failed} translator note comment(s) could not be posted.`);
+        }
         navigate(isReviewMode ? '/admin' : `/song/${saved.slug}`);
       } else {
         const submissionPayload = {
@@ -317,6 +325,8 @@ const EditSongPage = ({ isReviewMode = false }) => {
               );
             })()}
           </div>
+
+          {isReviewMode && <TranslatorNotesPanel notes={translatorNotes} onChange={setTranslatorNotes} lyricsChinese={formData.lyrics_chinese} lyricsEnglish={formData.lyrics_english} />}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
             <LyricsEditor

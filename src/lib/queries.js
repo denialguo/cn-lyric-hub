@@ -336,3 +336,13 @@ export async function findDuplicateCandidates(titles) {
   if (error) console.error('findDuplicateCandidates failed:', error.message);
   return data || [];
 }
+
+/** Publish reviewer-approved translator notes as ordinary line comments. Returns how many failed. */
+export async function publishNoteComments(rows) {
+  let failed = 0;
+  for (const row of rows) {
+    const { error } = await supabase.from('line_comments').insert(row);
+    if (error) { console.error('note comment failed:', error.message); failed++; }
+  }
+  return failed;
+}

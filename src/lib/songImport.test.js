@@ -146,3 +146,7 @@ test('metadata fields are validated', () => {
   bad({ ...full, translator_notes: [{ line: 1, note: ' ' }] }, /note/);
   bad({ ...full, translator_notes: {} }, /translator_notes/);
 });
+
+test('oversized translator notes are rejected', () => {
+  bad({ ...full, translator_notes: [{ line: 1, note: 'x'.repeat(1001) }] }, /longer than 1000/);
+});

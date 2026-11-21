@@ -7,6 +7,8 @@ import LyricsEditor from '../components/LyricsEditor';
 import ArtistSearch from '../components/ArtistSearch';
 import DuplicateWarning from '../components/DuplicateWarning';
 import SongPreview from '../components/SongPreview';
+import TranslatorNotesPanel from '../components/TranslatorNotesPanel';
+import { toReviewNotes, notesForStorage, noteCommentRows } from '../lib/translatorNotes';
 import { useDuplicateCheck } from '../hooks/useDuplicateCheck';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -14,7 +16,7 @@ import { generatePinyin } from '../utils/lyrics';
 import { useArtistSelection } from '../hooks/useArtistSelection';
 import { isAdmin, isRealAccount, submitterName } from '../lib/identity';
 import { readJson, writeJson, removeKeys } from '../lib/storage';
-import { publishSong, isSlugTaken } from '../lib/queries';
+import { publishSong, isSlugTaken, publishNoteComments } from '../lib/queries';
 import { newSongSlug } from '../lib/slugs';
 import { EMPTY_FORM, parseSongJson, songToForm } from '../lib/songImport';
 
@@ -29,6 +31,7 @@ const AddSongPage = () => {
 
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [showPreview, setShowPreview] = useState(false);
+  const [translatorNotes, setTranslatorNotes] = useState([]);
   const duplicates = useDuplicateCheck(formData.title_zh, formData.title_en, selectedArtists);
 
   // --- IMPORT JSON --- fills this form only; submitting goes through handleSubmit as usual.
@@ -39,7 +42,7 @@ const AddSongPage = () => {
   const handleImport = async () => {
     const result = parseSongJson(importText);
     if (!result.ok) return setImportError(result.error);
-    const { patch, artists, tags: importedTags } = songToForm(result.song);
+    const { patch, artists, tags: importedTags, translatorNotes: importedNotes } = songToForm(result.song);
     const hasData = Object.values(formData).some(Boolean) || tags.length || selectedArtists.length;
     if (hasData && !await confirm(
       'Importing will replace the title, artists and lyrics already in this form. Replace them?',
@@ -48,6 +51,7 @@ const AddSongPage = () => {
     setFormData(prev => ({ ...prev, ...patch }));
     setSelectedArtists(artists);
     if (importedTags.length) setTags(importedTags);
+    setTranslatorNotes(toReviewNotes(importedNotes));
     // No pinyin supplied: fill it now so the preview is complete without another click.
     if (!patch.lyrics_pinyin) {
       generatePinyin(patch.lyrics_chinese).then(pinyin => {
@@ -66,6 +70,7 @@ const AddSongPage = () => {
     const draft = readJson('song_draft_form', null);
     if (draft) setFormData((prev) => ({ ...prev, ...draft }));
     setTags(readJson('song_draft_tags', []));
+    setTranslatorNotes(toReviewNotes(readJson('song_draft_notes', [])));
     setSelectedArtists(readJson('song_draft_artists_obj', []));
   }, []);
 
@@ -75,16 +80,18 @@ const AddSongPage = () => {
       writeJson('song_draft_form', formData);
       writeJson('song_draft_tags', tags);
       writeJson('song_draft_artists_obj', selectedArtists);
+      writeJson('song_draft_notes', notesForStorage(translatorNotes));
     }
-  }, [formData, tags, selectedArtists]);
+  }, [formData, tags, selectedArtists, translatorNotes]);
 
   const clearDraft = async () => {
     const ok = await confirm('Delete your current draft?', { destructive: true, confirmLabel: 'Delete' });
     if (!ok) return;
-    removeKeys('song_draft_form', 'song_draft_tags', 'song_draft_artists_obj');
+    removeKeys('song_draft_form', 'song_draft_tags', 'song_draft_artists_obj', 'song_draft_notes');
     setFormData(EMPTY_FORM);
     setTags([]);
     setSelectedArtists([]);
+    setTranslatorNotes([]);
     toast.success('Draft cleared');
   };
 
@@ -134,16 +141,22 @@ const AddSongPage = () => {
         user_id: isRealAccount(user) ? user.id : null,
       };
 
+      let failedNotes = 0;
       if (publishesDirectly) {
-        await publishSong(shared, selectedArtists);
+        const saved = await publishSong(shared, selectedArtists);
+        // Only notes the admin flagged become (public) line comments; the rest are dropped.
+        failedNotes = await publishNoteComments(noteCommentRows(saved.id, user.id, translatorNotes, shared.lyrics_chinese));
       } else {
-        const { error } = await supabase.from('song_submissions').insert({ ...shared, status: 'pending' });
+        // Sent only when present, so submissions keep working before the translator_notes migration is applied.
+        const notes = translatorNotes.length ? { translator_notes: notesForStorage(translatorNotes) } : {};
+        const { error } = await supabase.from('song_submissions').insert({ ...shared, ...notes, status: 'pending' });
         if (error) throw error;
       }
 
-      removeKeys('song_draft_form', 'song_draft_tags', 'song_draft_artists_obj');
+      removeKeys('song_draft_form', 'song_draft_tags', 'song_draft_artists_obj', 'song_draft_notes');
 
       toast.success(publishesDirectly ? 'Song published successfully!' : 'Submitted for review! An admin will publish it.');
+      if (failedNotes) toast.warning(`${failedNotes} translator note comment(s) could not be posted.`);
       navigate('/');
     } catch (err) {
       toast.error('Error: ' + err.message);
@@ -263,6 +276,8 @@ const AddSongPage = () => {
               />
             </div>
           </div>
+
+          <TranslatorNotesPanel notes={translatorNotes} onChange={setTranslatorNotes} lyricsChinese={formData.lyrics_chinese} lyricsEnglish={formData.lyrics_english} canPublish={isAdmin(user, profile)} />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
             <LyricsEditor
