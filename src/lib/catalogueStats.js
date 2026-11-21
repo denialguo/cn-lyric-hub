@@ -24,6 +24,8 @@ const analyzeCharacters = (songs) => {
   return Object.entries(freq).sort((a, b) => b[1] - a[1]);
 };
 
+// Kept deep so the stats page can let readers exclude phrases and reveal less common ones.
+const PHRASE_POOL = 200;
 const analyzeCompounds = (songs) => {
   const freq = {};
   songs.forEach(song => {
@@ -39,7 +41,7 @@ const analyzeCompounds = (songs) => {
   return Object.entries(freq)
     .filter(([, count]) => count >= 3)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 30);
+    .slice(0, PHRASE_POOL);
 };
 
 const analyzeTones = (songs) => {

@@ -1,7 +1,7 @@
 import site from '../lib/site.json';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, Music, Users, Type, Heart, TrendingUp, Hash, Sparkles, MessageSquare, Globe, Calendar, Repeat, BookOpen, Fingerprint, Ghost, Mic } from 'lucide-react';
+import { Minus, Undo2, RotateCcw, BarChart3, Music, Users, Type, Heart, TrendingUp, Hash, Sparkles, MessageSquare, Globe, Calendar, Repeat, BookOpen, Fingerprint, Ghost, Mic } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { catalogueStats } from '../lib/queries';
 import { SITE_NAME, STATIC_PAGES, staticMeta } from '../lib/pageMeta';
@@ -13,6 +13,10 @@ import {
 } from 'recharts';
 import { tify } from 'chinese-conv';
 import { useTheme } from '../context/ThemeContext';
+import { AnimatePresence } from 'motion/react';
+import * as M from 'motion/react-m';
+import { readJson, writeJson } from '../lib/storage';
+import { remainingPhrases, excludePhrase, undoExclusion, sanitizeExcluded, TOP_COUNT, CHIP_COUNT } from '../lib/phraseExclusions';
 
 // --- CHART THEME ---
 const COLORS = ['#06b6d4', '#8b5cf6', '#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#ec4899'];
@@ -42,7 +46,7 @@ const StatCard = ({ icon: Icon, label, value, sub, color = 'text-primary' }) => 
   </div>
 );
 
-const RankBar = ({ rank, label, value, maxValue, onClick, sub }) => (
+const RankBar = ({ rank, label, value, maxValue, onClick, sub, action }) => (
   <div onClick={onClick} className={`flex items-center gap-3 group ${onClick ? 'cursor-pointer' : ''}`}>
     <span className="text-slate-600 text-xs font-mono w-5 text-right">{rank}</span>
     <div className="flex-1 relative">
@@ -59,8 +63,64 @@ const RankBar = ({ rank, label, value, maxValue, onClick, sub }) => (
       <span className="text-slate-400 text-xs font-bold">{value}{sub ? '' : ''}</span>
       {sub && <span className="text-slate-600 text-[10px] block">{sub}</span>}
     </div>
+    {action}
   </div>
 );
+
+const EXCLUDED_KEY = 'phrase_exclusions';
+
+/** Most Used Phrases with a per-row exclude control. Exclusions are this browser's view only. */
+const PhrasesPanel = ({ compounds, sc }) => {
+  const [excluded, setExcluded] = useState(() => sanitizeExcluded(readJson(EXCLUDED_KEY, [])));
+  const update = next => { setExcluded(next); writeJson(EXCLUDED_KEY, next); };
+  const shown = remainingPhrases(compounds, excluded);
+  const top = shown.slice(0, TOP_COUNT);
+  const chips = shown.slice(TOP_COUNT, TOP_COUNT + CHIP_COUNT);
+  const latest = excluded.at(-1);
+  return (
+    <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6">
+      <SectionHeader icon={Hash} title="Most Used Phrases" color="text-pink-400" />
+      <p className="text-slate-500 text-xs mb-4">Two-character pairs that keep showing up. Tap − to hide one and reveal the next.</p>
+      {compounds.length === 0 ? (
+        <p className="text-slate-600 text-sm italic">Not enough data yet.</p>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2 min-h-11 mb-2">
+            <p role="status" className="text-xs text-slate-400">
+              {excluded.length ? `${excluded.length} hidden${latest ? ` · last: ${sc(latest)}` : ''}` : ''}
+            </p>
+            {excluded.length > 0 && (
+              <div className="flex gap-1">
+                <button type="button" onClick={() => update(undoExclusion(excluded))} className="inline-flex items-center gap-1 min-h-11 px-3 rounded-full text-xs text-slate-300 border border-slate-700 hover:border-primary hover:text-primary transition-colors"><Undo2 size={12} aria-hidden="true" /> Undo</button>
+                <button type="button" onClick={() => update([])} className="inline-flex items-center gap-1 min-h-11 px-3 rounded-full text-xs text-slate-300 border border-slate-700 hover:border-primary hover:text-primary transition-colors"><RotateCcw size={12} aria-hidden="true" /> Reset</button>
+              </div>
+            )}
+          </div>
+          <ul className="space-y-2 mb-6">
+            <AnimatePresence initial={false} mode="popLayout">
+              {top.map(([word, count], i) => (
+                <M.li key={word} layout transition={{ type: 'spring', duration: .35, bounce: .1 }}
+                  initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -24 }}>
+                  <RankBar rank={i + 1} label={sc(word)} value={count} maxValue={top[0][1]}
+                    action={<button type="button" onClick={() => update(excludePhrase(excluded, word))} aria-label={`Hide ${sc(word)}`} title="Hide this phrase"
+                      className="shrink-0 inline-flex items-center justify-center w-11 h-11 -mr-2 rounded-full text-slate-600 hover:text-white hover:bg-slate-800 transition-colors"><Minus size={14} aria-hidden="true" /></button>} />
+                </M.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+          {top.length === 0 && <p className="text-slate-600 text-sm italic mb-6">Every phrase is hidden. Reset to bring them back.</p>}
+          <div className="flex flex-wrap gap-2 pt-4 border-t border-slate-800">
+            {chips.map(([word, count]) => (
+              <span key={word} className="bg-slate-800 text-slate-300 px-2 py-1 rounded text-sm border border-slate-700 hover:border-primary/50 hover:text-primary transition-colors cursor-default" title={`${count} uses`}>
+                {sc(word)} <span className="text-slate-600 text-[10px]">{count}</span>
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
 
 const SectionHeader = ({ icon: Icon, title, color = 'text-primary' }) => (
   <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
@@ -227,28 +287,7 @@ const StatsPage = () => {
             </div>
           </div>
 
-          <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6">
-            <SectionHeader icon={Hash} title="Most Used Phrases" color="text-pink-400" />
-            <p className="text-slate-500 text-xs mb-4">Two-character pairs that keep showing up</p>
-            {compounds.length === 0 ? (
-              <p className="text-slate-600 text-sm italic">Not enough data yet.</p>
-            ) : (
-              <>
-                <div className="space-y-2 mb-6">
-                  {compounds.slice(0, 10).map(([word, count], i) => (
-                    <RankBar key={word} rank={i + 1} label={sc(word)} value={count} maxValue={compounds[0][1]} />
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2 pt-4 border-t border-slate-800">
-                  {compounds.slice(10, 30).map(([word, count]) => (
-                    <span key={word} className="bg-slate-800 text-slate-300 px-2 py-1 rounded text-sm border border-slate-700 hover:border-primary/50 hover:text-primary transition-colors cursor-default" title={`${count} uses`}>
-                      {sc(word)} <span className="text-slate-600 text-[10px]">{count}</span>
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <PhrasesPanel compounds={compounds} sc={sc} />
         </div>
 
         {/* SONG SIGNATURES (TF-IDF) */}
