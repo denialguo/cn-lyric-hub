@@ -319,13 +319,22 @@ export async function relatedCandidates(song) {
   return { artistSongs, pool, translated: await translatedSongIds([...artistSongs, ...pool].map(s => s.id)) };
 }
 
-/** Homepage "Trending": curated slugs (src/lib/trending.json) then recent site activity. Never throws. */
+/**
+ * Homepage "Trending": curated slugs (src/lib/trending.json) first, then the newest songs.
+ *
+ * Deliberately NOT user activity (likes, translations, comments, votes): the production
+ * database holds QA fixture accounts that own test contributions, and nothing readable from
+ * the browser identifies them (the QA tag lives in auth metadata). New songs are different:
+ * only admins can write to `songs` (everything else goes through the review queue), so
+ * `created_at` cannot be inflated by test accounts. Curation is the authoritative signal.
+ * Never throws.
+ */
 export async function trendingNow({ limit } = {}) {
   const [curated, recent] = await Promise.all([
     curatedSlugs.length
       ? supabase.from('songs').select(CARD_COLUMNS).in('slug', curatedSlugs).then(r => r.data || [])
       : [],
-    recentlyActiveSongs({ pageSize: 24 }),
+    listSongs({ pageSize: 24 }),
   ]);
   const order = new Map(curatedSlugs.map((slug, i) => [slug, i]));
   curated.sort((a, b) => order.get(a.slug) - order.get(b.slug));

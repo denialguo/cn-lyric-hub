@@ -4,8 +4,8 @@ export const TRENDING_LIMIT = 4;
 export const curatedSlugs = config.curatedSlugs || [];
 
 /**
- * Trending = hand-picked slugs first (config order), then whatever the caller says is
- * recently active, covers only. Pure so the browser and the build agree; swapping in a
+ * Trending = hand-picked slugs first (config order), then the caller's `recent` list (the newest
+ * admin-published songs, never user activity: see trendingNow), covers only. Pure so the browser and the build agree; swapping in a
  * real automatic signal later means changing what `recent` is, not this function.
  */
 export function pickTrending({ curated = [], recent = [], limit = TRENDING_LIMIT } = {}) {

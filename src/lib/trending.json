@@ -1,4 +1,4 @@
 {
-  "_note": "Songs to pin at the top of Trending, in order (song slugs). Edit this when a song goes viral; anything left over is filled from recent site activity. Unknown slugs are ignored.",
+  "_note": "Songs to pin at the top of Trending, in order (song slugs). Edit this when a song goes viral; anything left over is filled with the newest songs (not user activity, which QA accounts could skew). Unknown slugs are ignored.",
   "curatedSlugs": []
 }

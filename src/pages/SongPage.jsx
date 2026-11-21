@@ -262,12 +262,14 @@ const SongPage = () => {
   useEffect(() => {
     const parsed = parseLineHash(hash);
     if (!parsed || !song?.lyrics_chinese) return;
-    const index = resolveLine(song.lyrics_chinese.split('\n'), parsed);
-    if (index < 0) return;
+    const found = resolveLine(song.lyrics_chinese.split('\n'), parsed);
+    if (!found) return;
     let timer;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(lineElementId(index))?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      setFlashLine(index);
+      document.getElementById(lineElementId(found.index))?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      // An inexact match (the line was edited) scrolls near it but never highlights a guess.
+      if (!found.exact) return;
+      setFlashLine(found.index);
       timer = setTimeout(() => setFlashLine(null), 2800);
     });
     return () => { window.cancelAnimationFrame(frame); clearTimeout(timer); };
@@ -595,7 +597,7 @@ const SongPage = () => {
                     lyricColors={lyricColors}
                     onClick={handleLineClick}
                   />
-                  <LineActions index={index} canonical={canonicalLines[index] || ''}
+                  <LineActions index={index} canonicalLines={canonicalLines}
                     line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
                     onCard={setCardLine} />
                 </div>
@@ -715,7 +717,7 @@ const SongPage = () => {
         title: displayTitle, artist: primaryArtist,
         original: chineseLines[cardLine] || '', pinyin: fontSettings.pinyin >= 0 ? pinyinLines[cardLine] || '' : '',
         english: englishLines[cardLine] || '',
-        url: `${window.location.origin}/song/${song.slug}${buildLineHash(cardLine, canonicalLines[cardLine] || '')}`,
+        url: `${window.location.origin}/song/${song.slug}${buildLineHash(canonicalLines, cardLine)}`,
       }} />}
     </div>
   );

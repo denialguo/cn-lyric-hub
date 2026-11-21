@@ -23,7 +23,7 @@ export function phraseMatches(song, phrase, { maxPerSong = 2 } = {}) {
     if (seen.has(key)) continue; // a repeated chorus line is one example, not three
     seen.add(key);
     out.push({
-      index: i, hash: buildLineHash(i, line),
+      index: i, hash: buildLineHash(zh, i),
       parts: [line.slice(0, at), line.slice(at, at + needle.length), line.slice(at + needle.length)],
       pinyin: py.length === zh.length ? (py[i] || '').trim() : '',
       english: en[i] && !repeatsOriginal(line, en[i]) ? en[i].trim() : '',

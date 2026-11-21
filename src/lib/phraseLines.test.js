@@ -12,7 +12,7 @@ test('finds lines, highlights the phrase, dedupes repeats, and caps per song', (
   const found = phraseMatches(song, '我们');
   assert.equal(found.length, 2);
   assert.deepEqual(found[0].parts, ['', '我们', '在一起']);
-  assert.match(found[0].hash, /^#line-1-[0-9a-f]{4}$/);
+  assert.match(found[0].hash, /^#line-1-[0-9a-f]{6}-1-2$/);
   assert.equal(found[0].pinyin, 'wǒ men zài yī qǐ');
   assert.equal(found[0].english, 'We are together');
   // Traditional text matches a Simplified phrase and keeps its own characters.

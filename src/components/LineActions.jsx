@@ -6,7 +6,7 @@ import { lineCopyText, buildLineHash } from '../lib/lineLinks';
 const item = 'flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm text-slate-200 hover:bg-slate-800 focus:bg-slate-800 outline-none';
 
 /** Per-line share menu: copy the text, copy a deep link, or open the share card. Lives outside the line's own button. */
-export default function LineActions({ index, canonical, line, onCard }) {
+export default function LineActions({ index, canonicalLines, line, onCard }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -23,7 +23,7 @@ export default function LineActions({ index, canonical, line, onCard }) {
     try { await navigator.clipboard.writeText(text); toast.success(message); }
     catch { toast.error('Couldn’t copy. Select the text and copy it manually.'); }
   };
-  const url = () => `${window.location.origin}${window.location.pathname}${buildLineHash(index, canonical)}`;
+  const url = () => `${window.location.origin}${window.location.pathname}${buildLineHash(canonicalLines, index)}`;
 
   return (
     <div ref={ref} className="absolute right-1 top-1 z-10" onKeyDown={event => { if (event.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus(); } }}>
