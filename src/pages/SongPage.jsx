@@ -17,6 +17,7 @@ import LineSidebar from '../components/LineSidebar';
 import RelatedSongs from '../components/RelatedSongs';
 import { youtubeId } from '../lib/youtube';
 import { loadCues } from '../lib/timingData';
+import { recordView } from '../lib/recentlyViewed';
 import { isAdmin } from '../lib/identity';
 import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage } from '../lib/seo';
@@ -236,6 +237,9 @@ const SongPage = () => {
       .then(({ data }) => { if (!cancelled) setSubmitterUsername(data?.username ?? null); });
     return () => { cancelled = true; };
   }, [song?.user_id]);
+
+  // Only a real, loaded song counts as viewed.
+  useEffect(() => { if (song?.slug && song.slug === slug) recordView(song); }, [song, slug]);
 
   const updateSize = (type, increment) => {
     setFontSettings(prev => {

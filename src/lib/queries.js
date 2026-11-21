@@ -346,3 +346,12 @@ export async function publishNoteComments(rows) {
   }
   return failed;
 }
+
+/** Card rows for specific song ids, in the order given. Missing/deleted songs are simply absent. */
+export async function songsByIds(ids) {
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from('songs').select(CARD_COLUMNS).in('id', ids);
+  if (error) { console.error('songsByIds failed:', error.message); return []; }
+  const order = new Map(ids.map((id, i) => [id, i]));
+  return (data || []).sort((a, b) => order.get(a.id) - order.get(b.id));
+}

@@ -8,6 +8,7 @@ import SongCard from '../components/SongCard';
 import Navbar from '../components/Navbar';
 import CatalogueDiscovery from '../components/CatalogueDiscovery';
 import TrendingSection from '../components/TrendingSection';
+import RecentlyViewed from '../components/RecentlyViewed';
 import { Helmet } from 'react-helmet-async';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
@@ -220,6 +221,7 @@ const HomePage = () => {
           </figure>
         </section>
 
+        {!searchQuery.trim() && <RecentlyViewed />}
         {!searchQuery.trim() && <TrendingSection />}
 
         <section aria-labelledby="library-heading">
