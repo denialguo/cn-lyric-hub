@@ -1,0 +1,187 @@
+import { sify } from 'chinese-conv';
+
+/**
+ * Client-side song/artist search over a small index (titles + artists only, ~1.6k rows).
+ * Handles Simplified/Traditional (everything is normalised through sify, which preserves
+ * length), case/punctuation, toneless pinyin and initials, multi-word "artist title" queries,
+ * and small typos. Pure: pinyin comes from an injected `romanize`.
+ */
+
+const strip = text => String(text ?? '').normalize('NFKD').replace(/\p{M}/gu, '');
+/** Compact comparison key: no case, accents, punctuation or spaces; Traditional folded to Simplified. */
+export const normalize = text => strip(sify(String(text ?? ''))).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const words = text => strip(sify(String(text ?? ''))).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+const HAN = /\p{Script=Han}/u;
+
+/** Optimal-string-alignment distance (insert/delete/substitute/adjacent swap), bailing out past `max`. */
+export function editDistance(a, b, max = 2) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+  for (let i = 1; i <= a.length; i++) {
+    rows[i] = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+      best = Math.min(best, rows[i][j]);
+    }
+    if (best > max) return max + 1;
+  }
+  return rows[a.length][b.length];
+}
+
+const toleranceFor = length => (length >= 8 ? 2 : length >= 4 ? 1 : 0);
+
+/** Build the index. `romanize(text)` -> toneless hyphen-separated pinyin (see romanizeHan). */
+export async function buildIndex(songs, romanize = async () => '') {
+  const entries = [];
+  const artistCounts = new Map();
+  for (const song of songs) {
+    if (!song.slug) continue;
+    const titles = [song.title_zh, song.title_en].filter(Boolean);
+    const artists = [song.artist_en, song.artist_zh].flatMap(value => (value || '').split(/[,，、]/)).map(name => name.trim()).filter(Boolean);
+    const pinyinSource = [...titles, ...artists].filter(text => HAN.test(text));
+    const pinyins = await Promise.all(pinyinSource.map(text => romanize(text)));
+    const titleKeys = [...new Set(titles.map(normalize).filter(Boolean))];
+    const artistKeys = [...new Set(artists.map(normalize).filter(Boolean))];
+    entries.push({
+      song,
+      titleKeys, artistKeys,
+      titleWords: titles.flatMap(words), artistWords: artists.flatMap(words),
+      pinyinKeys: pinyins.map(p => p.replace(/-/g, '').toLowerCase()).filter(Boolean),
+      initials: pinyins.map(p => p.split('-').map(part => part[0] || '').join('').toLowerCase()).filter(Boolean),
+      both: titleKeys.flatMap(title => artistKeys.flatMap(artist => [title + artist, artist + title])),
+    });
+    for (const name of new Set(artists)) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
+  }
+  // Vocabulary for "did you mean": whole names and single words.
+  const vocabulary = new Set();
+  for (const entry of entries) for (const word of [...entry.titleWords, ...entry.artistWords, ...entry.titleKeys, ...entry.artistKeys]) if (word.length >= 3) vocabulary.add(word);
+  return { entries, artistCounts, vocabulary: [...vocabulary] };
+}
+
+// How well one query token matches one entry. 0 = no match.
+function scoreToken(entry, token, fuzzy) {
+  const key = normalize(token);
+  if (!key) return 0;
+  let best = 0;
+  const consider = (value, label) => { if (value > best) { best = value; scoreToken.last = label; } };
+  for (const title of entry.titleKeys) {
+    if (title === key) consider(100, 'title');
+    else if (title.startsWith(key)) consider(80, 'title');
+    else if (title.includes(key)) consider(60, 'title');
+  }
+  for (const word of entry.titleWords) if (word.startsWith(key)) consider(70, 'title');
+  for (const artist of entry.artistKeys) {
+    if (artist === key) consider(55, 'artist');
+    else if (artist.startsWith(key)) consider(45, 'artist');
+    else if (artist.includes(key)) consider(35, 'artist');
+  }
+  for (const word of entry.artistWords) if (word.startsWith(key)) consider(40, 'artist');
+  if (/^[a-z0-9]+$/.test(key)) {
+    for (const py of entry.pinyinKeys) {
+      if (py.startsWith(key)) consider(52, 'pinyin');
+      else if (key.length >= 3 && py.includes(key)) consider(42, 'pinyin');
+    }
+    if (key.length >= 2) for (const initials of entry.initials) if (initials.startsWith(key)) consider(46, 'pinyin');
+  }
+  if (!best && fuzzy) {
+    const tolerance = toleranceFor(key.length);
+    if (tolerance) {
+      for (const candidate of [...entry.titleWords, ...entry.artistWords, ...entry.titleKeys, ...entry.artistKeys]) {
+        // Compare against same-length prefixes too, so "jay cho" still finds "chou".
+        if (editDistance(candidate, key, tolerance) <= tolerance) consider(24, 'fuzzy');
+      }
+    }
+  }
+  return best;
+}
+
+// Every way to merge adjacent tokens, as-typed first.
+function groupings(tokens) {
+  const out = [];
+  for (let mask = 0; mask < 1 << Math.max(0, tokens.length - 1); mask++) {
+    const groups = [];
+    tokens.forEach((token, i) => {
+      if (i > 0 && mask & (1 << (i - 1))) groups[groups.length - 1] += token; else groups.push(token);
+    });
+    out.push(groups);
+  }
+  return out;
+}
+
+function scoreEntry(entry, query, fuzzy) {
+  const tokens = query.split(/\s+/).filter(Boolean);
+  // Whole-query hit (covers unspaced Han like "周杰伦七里香").
+  const whole = normalize(query);
+  let total = 0;
+  let label = '';
+  if (whole && entry.both.some(key => key.includes(whole))) { total = 75; label = 'title'; }
+  // Try the tokens as typed, then with neighbours merged ("ye qu" -> "yequ"), so a spaced
+  // pinyin title still matches next to an artist word. Capped: 2^(n-1) groupings.
+  for (const grouping of groupings(tokens.slice(0, 6))) {
+    let sum = 0;
+    let first = '';
+    for (const token of grouping) {
+      const score = scoreToken(entry, token, fuzzy);
+      if (!score) { sum = 0; break; }
+      sum += score;
+      first ||= scoreToken.last;
+    }
+    if (sum > total) { total = sum; label = first; }
+  }
+  return { score: total, matched: label };
+}
+
+/**
+ * @returns {{ songs: {song, score, matched}[], artists: {name, count}[], fuzzy: boolean }}
+ * Exact/prefix/substring/pinyin matches come first; typo tolerance only kicks in when they find nothing.
+ */
+export function searchIndex(index, query, { limit = 50 } = {}) {
+  const q = String(query ?? '').trim();
+  if (!q) return { songs: [], artists: [], fuzzy: false };
+  const run = fuzzy => index.entries
+    .map(entry => ({ song: entry.song, ...scoreEntry(entry, q, fuzzy) }))
+    .filter(hit => hit.score > 0)
+    .sort((a, b) => b.score - a.score || String(a.song.title_zh || a.song.title_en).localeCompare(String(b.song.title_zh || b.song.title_en)));
+  let hits = run(false);
+  let fuzzy = false;
+  if (!hits.length) { hits = run(true); fuzzy = hits.length > 0; }
+
+  const key = normalize(q);
+  const artists = key ? [...index.artistCounts].filter(([name]) => {
+    const n = normalize(name);
+    return n.includes(key) || (fuzzy && editDistance(n, key, toleranceFor(key.length)) <= toleranceFor(key.length));
+  }).map(([name, count]) => ({ name, count }))
+    .sort((a, b) => (normalize(a.name).startsWith(key) ? 0 : 1) - (normalize(b.name).startsWith(key) ? 0 : 1) || b.count - a.count).slice(0, 5) : [];
+  return { songs: hits.slice(0, limit), total: hits.length, artists, fuzzy };
+}
+
+/** A near-miss spelling from the catalogue vocabulary, or null. */
+export function didYouMean(index, query) {
+  const key = normalize(query);
+  if (key.length < 4) return null;
+  const tolerance = toleranceFor(key.length);
+  let best = null;
+  for (const word of index.vocabulary) {
+    const distance = editDistance(word, key, tolerance);
+    if (distance > 0 && distance <= tolerance && (!best || distance < best.distance)) best = { word, distance };
+  }
+  return best?.word ?? null;
+}
+
+/** Split `text` into [{ text, hit }] around the query, when it appears plainly (script-insensitive). */
+export function highlight(text, query) {
+  const source = String(text ?? '');
+  const needle = sify(String(query ?? '').trim()).toLowerCase();
+  if (!needle) return [{ text: source, hit: false }];
+  const at = sify(source).toLowerCase().indexOf(needle);
+  if (at < 0 || sify(source).length !== source.length) return [{ text: source, hit: false }];
+  return [
+    { text: source.slice(0, at), hit: false },
+    { text: source.slice(at, at + needle.length), hit: true },
+    { text: source.slice(at + needle.length), hit: false },
+  ].filter(part => part.text);
+}

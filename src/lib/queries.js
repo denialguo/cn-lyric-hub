@@ -356,10 +356,15 @@ export async function publishNoteComments(rows) {
 /** Card rows for specific song ids, in the order given. Missing/deleted songs are simply absent. */
 export async function songsByIds(ids) {
   if (!ids.length) return [];
-  const { data, error } = await supabase.from('songs').select(CARD_COLUMNS).in('id', ids);
-  if (error) { console.error('songsByIds failed:', error.message); return []; }
+  const rows = [];
+  // Chunked so a long id list can't overflow the request URL.
+  for (let from = 0; from < ids.length; from += 100) {
+    const { data, error } = await supabase.from('songs').select(CARD_COLUMNS).in('id', ids.slice(from, from + 100));
+    if (error) { console.error('songsByIds failed:', error.message); return []; }
+    rows.push(...data || []);
+  }
   const order = new Map(ids.map((id, i) => [id, i]));
-  return (data || []).sort((a, b) => order.get(a.id) - order.get(b.id));
+  return rows.sort((a, b) => order.get(a.id) - order.get(b.id));
 }
 
 /** Everything the admin health dashboard needs, read-only. Throws on any failed page. */

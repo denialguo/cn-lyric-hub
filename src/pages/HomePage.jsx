@@ -1,19 +1,25 @@
 import site from '../lib/site.json';
 import React, { useEffect, useState } from 'react';
-import { Music, Flame, Disc, Activity, Search, X, Languages } from 'lucide-react';
+import { Music, Flame, Disc, Activity, Languages } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { useTheme } from '../context/ThemeContext';
 import SongCard from '../components/SongCard';
 import Navbar from '../components/Navbar';
 import CatalogueDiscovery from '../components/CatalogueDiscovery';
 import TrendingSection from '../components/TrendingSection';
 import RecentlyViewed from '../components/RecentlyViewed';
+import SearchBox from '../components/SearchBox';
+import { searchCatalogue } from '../lib/searchIndex';
+import { saveMissing, readMissing, formatMissing } from '../lib/searchHistory';
+import { isAdmin } from '../lib/identity';
+import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
 import { tify, sify } from 'chinese-conv';
-import { searchSongs, listSongs, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds } from '../lib/queries';
+import { listSongs, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds } from '../lib/queries';
 import { readString, writeString } from '../lib/storage';
 import { SITE_NAME, HOME_TITLE, HOME_DESCRIPTION, websiteJsonLd } from '../lib/pageMeta';
 
@@ -49,8 +55,9 @@ const LOOP_GAP_MS = 2000; // after the fast intro, the sample changes this slowl
 const INTRO_GAPS_MS = Array.from({ length: 10 }, (_, i) => 70 + 230 * (i / 9) ** 2);
 
 const HomePage = () => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { scriptMode } = useTheme();
+  const { toast } = useToast();
   const [songs, setSongs] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const savedTab = readString('homeTab', 'trending');
@@ -73,6 +80,7 @@ const HomePage = () => {
   const [userLikedIds, setUserLikedIds] = useState(new Set());
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const [searchInfo, setSearchInfo] = useState({ artists: [], suggestion: null, fuzzy: false });
   const [lookIndex, setLookIndex] = useState(0);
   const [introPlaying, setIntroPlaying] = useState(true);
   const look = LOOKS[lookIndex];
@@ -127,7 +135,7 @@ const HomePage = () => {
       setLoadError(false);
 
       const result = debouncedQuery
-        ? await searchSongs(debouncedQuery, { page, pageSize: PAGE_SIZE })
+        ? await searchCatalogue(debouncedQuery, { page, pageSize: PAGE_SIZE })
         : await (TAB_QUERY[activeTab] || listSongs)({ page, pageSize: PAGE_SIZE });
 
       if (cancelled) return;
@@ -136,6 +144,8 @@ const HomePage = () => {
       if (result.error) setLoadError(true);
       setSongs(result.songs);
       setHasMore(result.hasMore);
+      setSearchInfo(debouncedQuery ? { artists: result.artists || [], suggestion: result.suggestion || null, fuzzy: Boolean(result.fuzzy) } : { artists: [], suggestion: null, fuzzy: false });
+      if (debouncedQuery && page === 0 && !result.error && result.songs.length === 0 && !result.artists?.length) saveMissing(debouncedQuery);
       setLoading(false);
       setLoadingMore(false);
     };
@@ -187,9 +197,7 @@ const HomePage = () => {
             <p className="home-description">Read Chinese lyrics with pinyin and English translations.</p>
             <form role="search" onSubmit={event => event.preventDefault()} className="home-search">
               <label htmlFor="song-search" className="sr-only">Search all songs and artists</label>
-              <Search aria-hidden="true" size={20} className="absolute left-4 top-1/2 -translate-y-1/2" />
-              <input id="song-search" name="q" type="search" enterKeyHint="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search songs or artists…" />
-              {searchQuery && <button type="button" aria-label="Clear search" onClick={() => setSearchQuery('')} className="absolute right-1 top-1/2 -translate-y-1/2 p-3"><X size={20} /></button>}
+              <SearchBox value={searchQuery} onChange={setSearchQuery} />
             </form>
           </div>
           <figure className="home-reading-example" aria-label="Pinyin reading example">
@@ -250,6 +258,12 @@ const HomePage = () => {
             </div>}
           </div>
 
+        {!loading && debouncedQuery && songs.length > 0 && (searchInfo.artists.length > 0 || searchInfo.fuzzy) && (
+          <div className="mb-6 text-sm text-slate-400">
+            {searchInfo.fuzzy && <p className="mb-2">Showing close matches for “{debouncedQuery}”.</p>}
+            {searchInfo.artists.length > 0 && <p className="flex flex-wrap items-center gap-2">Artists: {searchInfo.artists.map(artist => <Link key={artist.name} to={`/artist/${encodeURIComponent(artist.name)}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{artist.name}</Link>)}</p>}
+          </div>
+        )}
         {loading ? (
           <div role="status" className="text-slate-400 py-8">Loading library…</div>
         ) : loadError ? (
@@ -257,10 +271,27 @@ const HomePage = () => {
             <p className="text-slate-300 mb-2">We couldn't load the library just now.</p>
             <button onClick={() => setReloadKey((k) => k + 1)} className="text-primary hover:underline text-sm">Try again</button>
           </div>
+        ) : songs.length === 0 && debouncedQuery ? (
+          <div className="rounded-2xl border border-white/5 border-dashed bg-slate-900/50 p-6 sm:p-10">
+            <p className="text-lg text-white">We don’t have “{debouncedQuery}” yet.</p>
+            {searchInfo.suggestion && (
+              <p className="mt-2 text-slate-300">Did you mean <button type="button" onClick={() => setSearchQuery(searchInfo.suggestion)} className="min-h-11 px-1 text-primary underline">{searchInfo.suggestion}</button>?</p>
+            )}
+            <p className="mt-2 text-sm text-slate-400">Try the title in Chinese, pinyin, or just the artist’s name.</p>
+            {searchInfo.artists.length > 0 && (
+              <ul className="mt-4 flex flex-wrap gap-2" aria-label="Artists with a similar name">
+                {searchInfo.artists.map(artist => <li key={artist.name}><Link to={`/artist/${encodeURIComponent(artist.name)}`} className="inline-flex min-h-11 items-center rounded-full border border-slate-700 px-4 text-slate-200 hover:border-primary hover:text-primary">{artist.name} <span className="ml-2 text-xs text-slate-500">{artist.count}</span></Link></li>)}
+              </ul>
+            )}
+            {isAdmin(user, profile) && (
+              <button type="button" onClick={() => navigator.clipboard?.writeText(formatMissing(readMissing())).then(() => toast.success('Missing searches copied'), () => toast.error('Couldn’t copy.'))} className="mt-4 min-h-11 text-xs text-slate-400 hover:text-white">Copy this browser’s missing searches (admin)</button>
+            )}
+            <div className="mt-8"><TrendingSection /></div>
+          </div>
         ) : songs.length === 0 ? (
           <div className="text-center py-20 bg-slate-900/50 rounded-2xl border border-white/5 border-dashed">
-            <p className="text-slate-400 mb-4">No songs found matching your criteria.</p>
-            <button onClick={() => {setSearchQuery(''); setActiveTab('all')}} className="text-primary hover:underline">Clear filters</button>
+            <p className="text-slate-400 mb-4">Nothing here yet.</p>
+            <button onClick={() => {setSearchQuery(''); setActiveTab('all')}} className="text-primary hover:underline">Browse all songs</button>
           </div>
         ) : (
           <div key={`${activeTab}:${debouncedQuery}`} className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
