@@ -7,6 +7,7 @@ import { useTheme } from '../context/ThemeContext';
 import SongCard from '../components/SongCard';
 import Navbar from '../components/Navbar';
 import CatalogueDiscovery from '../components/CatalogueDiscovery';
+import TrendingSection from '../components/TrendingSection';
 import { Helmet } from 'react-helmet-async';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
@@ -218,6 +219,8 @@ const HomePage = () => {
             <p className="home-example-note" aria-hidden="true">{look.label}<span className="home-look-hint"> · tap to try another</span></p>
           </figure>
         </section>
+
+        {!searchQuery.trim() && <TrendingSection />}
 
         <section aria-labelledby="library-heading">
           <div className="home-library-header">

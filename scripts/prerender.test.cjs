@@ -168,3 +168,16 @@ test('prerendered song pages carry crawlable More by / Related links', () => {
   assert.match(html, /href="\/song\/c%20d">Third<\/a>/);
   assert.doesNotMatch(songPage(template, song), /More by|Related songs/);
 });
+
+test('homepage prerender links the newest covered songs under Trending now', async () => {
+  const rows = [
+    { id: 1, slug: 'old', title_zh: '旧', cover_url: 'c', created_at: '2020-01-01' },
+    { id: 2, slug: 'new', title_zh: '新', cover_url: 'c', created_at: '2026-01-01' },
+    { id: 3, slug: 'bare', title_zh: '无', cover_url: '', created_at: '2027-01-01' },
+  ];
+  const { pages } = await require('./prerender.cjs').cataloguePages(template, rows);
+  const home = pages.get('index');
+  const section = home.slice(home.indexOf('Trending now'), home.indexOf('Songs to explore'));
+  assert.ok(section.indexOf('/song/new') < section.indexOf('/song/old'));
+  assert.doesNotMatch(section, /\/song\/bare/);
+});

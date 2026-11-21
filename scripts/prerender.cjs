@@ -29,6 +29,7 @@ const { origin: DOMAIN } = require('../src/lib/site.json');
 // Titles/descriptions are shared with the React pages (Node >=20.19 can require ESM).
 const meta = require('../src/lib/pageMeta.js');
 const { repeatsOriginal } = require('../src/lib/multilingual.js');
+const { pickTrending, resolveCurated } = require('../src/lib/trending.js');
 const { moreByArtist, relatedSongs, primaryArtistName, artistNames } = require('../src/lib/related.js');
 const DIST = './dist';
 
@@ -231,6 +232,19 @@ function catalogueNav() {
       `<a class="inline-flex min-h-11 items-center hover:underline" href="${href}">${label}</a>`).join('') + '</nav>';
 }
 
+/** Homepage Trending as plain links: curated slugs, then the newest songs that have covers. */
+function trendingLinks(rows) {
+  const live = rows.filter(song => song.slug);
+  const recent = [...live].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  const picks = pickTrending({ curated: resolveCurated(live), recent });
+  if (!picks.length) return '';
+  return '<h3 class="text-lg font-semibold mb-2">Trending now</h3>' + catalogueLinks(picks.map(song => ({
+    href: `/song/${encodeURIComponent(song.slug)}`,
+    label: song.title_zh || song.title_en || 'Untitled',
+    detail: song.artist_en || song.artist_zh || '',
+  }))) + '<div class="mb-8"></div>';
+}
+
 function catalogueLinks(items) {
   return '<ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-8">' + items.map(item =>
     `<li class="min-w-0 border-b border-white/10"><a class="block py-3 hover:text-primary break-words" href="${esc(item.href)}">` +
@@ -256,7 +270,7 @@ async function cataloguePages(template, songs) {
   }, '<h1 class="text-4xl font-bold text-white mb-4">Find a song. Follow every word.</h1>' +
     '<p class="text-slate-400 mb-8">Read Chinese lyrics with pinyin and English translations.</p>' +
     '<section aria-labelledby="catalogue-heading"><h2 id="catalogue-heading" class="text-2xl font-semibold text-white mb-3">Explore the catalogue</h2>' +
-    catalogueNav() + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-10">' +
+    catalogueNav() + trendingLinks(songs) + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-10">' +
     '<div><h3 class="text-lg font-semibold mb-2">Songs to explore</h3>' + catalogueLinks(home.songs) + '</div>' +
     '<div><h3 class="text-lg font-semibold mb-2">Artists to explore</h3>' + catalogueLinks(home.artists) + '</div></div></section>',
   [meta.websiteJsonLd(DOMAIN)]));

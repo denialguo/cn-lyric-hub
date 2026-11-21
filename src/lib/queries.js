@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient';
 import { sify, tify } from 'chinese-conv';
 import { recentActivityIds } from './recentActivity.js';
 import { artistNames, primaryArtistName } from './related.js';
+import { pickTrending, curatedSlugs } from './trending.js';
 
 /**
  * The shared data-access seam.
@@ -310,4 +311,18 @@ export async function relatedCandidates(song) {
   const artistSongs = artist.songs || [];
   const pool = [...collab.flatMap(r => r.songs || []), ...tag, ...(recent.songs || [])];
   return { artistSongs, pool, translated: await translatedSongIds([...artistSongs, ...pool].map(s => s.id)) };
+}
+
+/** Homepage "Trending": curated slugs (src/lib/trending.json) then recent site activity. Never throws. */
+export async function trendingNow({ limit } = {}) {
+  const [curated, recent] = await Promise.all([
+    curatedSlugs.length
+      ? supabase.from('songs').select(CARD_COLUMNS).in('slug', curatedSlugs).then(r => r.data || [])
+      : [],
+    recentlyActiveSongs({ pageSize: 24 }),
+  ]);
+  const order = new Map(curatedSlugs.map((slug, i) => [slug, i]));
+  curated.sort((a, b) => order.get(a.slug) - order.get(b.slug));
+  const songs = pickTrending({ curated, recent: recent.songs, limit });
+  return { songs, translated: await translatedSongIds(songs.map(song => song.id)) };
 }
