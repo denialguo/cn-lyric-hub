@@ -15,6 +15,7 @@ import Navbar from '../components/Navbar';
 import LyricLine from '../components/LyricLine';
 import LineSidebar from '../components/LineSidebar';
 import RelatedSongs from '../components/RelatedSongs';
+import { youtubeId } from '../lib/youtube';
 import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
@@ -246,13 +247,6 @@ const SongPage = () => {
     setLyricColors(prev => ({ ...prev, [type]: swatch.hex || 'default' }));
   };
 
-  const getYoutubeId = (url) => {
-    if (!url) return null;
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
-    const match = url.match(regExp);
-    return (match && match[2].length === 11) ? match[2] : null;
-  };
-
   const handleLineClick = (index) => {
     setSelectedLine(prev => prev === index ? null : index);
   };
@@ -297,7 +291,7 @@ const SongPage = () => {
     );
   }
 
-  const videoId = getYoutubeId(song.youtube_url);
+  const videoId = youtubeId(song.youtube_url);
   const rawChinese = song.lyrics_chinese || "";
   const canonicalLines = rawChinese.split('\n');
   const convertedChinese = scriptMode === 'traditional' ? tify(rawChinese) : sify(rawChinese);

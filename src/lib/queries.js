@@ -326,3 +326,13 @@ export async function trendingNow({ limit } = {}) {
   const songs = pickTrending({ curated, recent: recent.songs, limit });
   return { songs, translated: await translatedSongIds(songs.map(song => song.id)) };
 }
+
+/** Existing songs that might be the one being added. Matching/ranking is duplicates.js. Never throws. */
+export async function findDuplicateCandidates(titles) {
+  const filters = [...new Set(titles.map(title => String(title ?? '').replace(/[(（[【].*$/, '').trim()).filter(title => title.length > 1))]
+    .map(title => buildNameFilter(title, { enColumns: ['title_en'], zhColumns: ['title_zh'] })).filter(Boolean);
+  if (!filters.length) return [];
+  const { data, error } = await supabase.from('songs').select(CARD_COLUMNS).or(filters.join(',')).limit(40);
+  if (error) console.error('findDuplicateCandidates failed:', error.message);
+  return data || [];
+}

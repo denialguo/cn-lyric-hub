@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Braces, Save, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowLeft, Braces, Eye, EyeOff, Save, Sparkles, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import TagInput from '../components/TagInput';
 import LyricsEditor from '../components/LyricsEditor';
 import ArtistSearch from '../components/ArtistSearch';
+import DuplicateWarning from '../components/DuplicateWarning';
+import SongPreview from '../components/SongPreview';
+import { useDuplicateCheck } from '../hooks/useDuplicateCheck';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { generatePinyin } from '../utils/lyrics';
@@ -25,6 +28,8 @@ const AddSongPage = () => {
   const { selectedArtists, setSelectedArtists, handleSelectArtist, handleRemoveArtist } = useArtistSelection();
 
   const [formData, setFormData] = useState(EMPTY_FORM);
+  const [showPreview, setShowPreview] = useState(false);
+  const duplicates = useDuplicateCheck(formData.title_zh, formData.title_en, selectedArtists);
 
   // --- IMPORT JSON --- fills this form only; submitting goes through handleSubmit as usual.
   const [showImport, setShowImport] = useState(false);
@@ -34,7 +39,7 @@ const AddSongPage = () => {
   const handleImport = async () => {
     const result = parseSongJson(importText);
     if (!result.ok) return setImportError(result.error);
-    const { patch, artists } = songToForm(result.song);
+    const { patch, artists, tags: importedTags } = songToForm(result.song);
     const hasData = Object.values(formData).some(Boolean) || tags.length || selectedArtists.length;
     if (hasData && !await confirm(
       'Importing will replace the title, artists and lyrics already in this form. Replace them?',
@@ -42,10 +47,18 @@ const AddSongPage = () => {
     )) return;
     setFormData(prev => ({ ...prev, ...patch }));
     setSelectedArtists(artists);
+    if (importedTags.length) setTags(importedTags);
+    // No pinyin supplied: fill it now so the preview is complete without another click.
+    if (!patch.lyrics_pinyin) {
+      generatePinyin(patch.lyrics_chinese).then(pinyin => {
+        if (pinyin) setFormData(prev => prev.lyrics_chinese === patch.lyrics_chinese && !prev.lyrics_pinyin ? { ...prev, lyrics_pinyin: pinyin } : prev);
+      }).catch(() => toast.error('Imported, but pinyin could not be generated. Use Auto-Fill.'));
+    }
     setImportText('');
     setImportError('');
     setShowImport(false);
     toast.success(`Imported ${result.song.lines.length} lines. Review everything, then submit.`);
+    if (result.ignored.length) toast.warning(`Ignored unknown fields: ${result.ignored.join(', ')}`);
   };
 
   // --- LOAD DRAFT ---
@@ -172,7 +185,7 @@ const AddSongPage = () => {
               id="json-import-text"
               value={importText}
               onChange={event => { setImportText(event.target.value); setImportError(''); }}
-              placeholder={'{ "title": "…", "artist": "…", "lines": [{ "original": "…", "pinyin": "…", "translation": "…" }] }'}
+              placeholder={'{ "title": "…", "artist": "…", "year": 2022, "bio": "…", "credits": "…", "youtube_url": "…", "cover_url": "…", "tags": [], "lines": [{ "original": "…", "pinyin": "…", "translation": "…" }] }'}
               rows={8}
               spellCheck={false}
               aria-describedby={importError ? 'json-import-error' : undefined}
@@ -204,6 +217,7 @@ const AddSongPage = () => {
             <div className="lg:col-span-2">
               <ArtistSearch selectedArtists={selectedArtists} onSelect={handleSelectArtist} onRemove={handleRemoveArtist} />
             </div>
+            <DuplicateWarning matches={duplicates} />
 
             <div className="space-y-2">
               <label className="text-slate-400 text-sm">Tags</label>
@@ -264,6 +278,13 @@ const AddSongPage = () => {
             </div>
 
             <LyricsEditor label="English Translation" name="lyrics_english" value={formData.lyrics_english} onChange={handleChange} placeholder="Translation..." />
+          </div>
+
+          <div>
+            <button type="button" onClick={() => setShowPreview(open => !open)} aria-expanded={showPreview} className="flex items-center gap-2 text-sm text-slate-300 hover:text-primary min-h-11 mb-4">
+              {showPreview ? <EyeOff size={16} /> : <Eye size={16} />} {showPreview ? 'Hide preview' : 'Preview song page'}
+            </button>
+            {showPreview && <SongPreview form={formData} artists={selectedArtists} />}
           </div>
 
           <div className="fixed bottom-6 right-6 z-50">
