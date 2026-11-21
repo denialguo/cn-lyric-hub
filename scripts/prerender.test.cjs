@@ -181,3 +181,18 @@ test('homepage prerender links the newest covered songs under Trending now', asy
   assert.ok(section.indexOf('/song/new') < section.indexOf('/song/old'));
   assert.doesNotMatch(section, /\/song\/bare/);
 });
+
+test('artist pages link popular, translated and collaborating artists, and report translation coverage', () => {
+  const songs = Array.from({ length: 9 }, (_, i) => ({
+    id: i + 1, slug: `s${i + 1}`, title_zh: `歌${i + 1}`, created_at: `2026-01-0${i + 1}`,
+    lyrics_chinese: '你好', lyrics_english: i < 2 ? 'Hello' : '',
+  }));
+  const html = artistPage(template, 'Faye Wong', songs, { collaborators: [{ name: 'Eason Chan', count: 2 }] });
+  assert.match(html, /2 \/ 9 translated/);
+  assert.match(html, /<h2[^>]*>Popular/);
+  assert.match(html, /With English translation/);
+  assert.match(html, /href="\/artist\/Eason%20Chan">Eason Chan<\/a>/);
+  assert.match(html, /All songs/);
+  // Small artists get the plain list only.
+  assert.doesNotMatch(artistPage(template, 'Solo', songs.slice(0, 2)), /Popular|Collaborations/);
+});

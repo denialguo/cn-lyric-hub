@@ -3,6 +3,7 @@ import { sify, tify } from 'chinese-conv';
 import { recentActivityIds } from './recentActivity.js';
 import { artistNames, primaryArtistName } from './related.js';
 import { pickTrending, curatedSlugs } from './trending.js';
+import { collaborators } from './artistHub.js';
 
 /**
  * The shared data-access seam.
@@ -158,7 +159,7 @@ export async function songsByArtist(artistName) {
     if (error) return { songs: [], names: [], error };
     const songs = (links || []).map(link => link.songs).filter(Boolean);
     songs.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-    return { songs, names: [matched.name_en, matched.name_zh].filter(Boolean) };
+    return { songs, names: [matched.name_en, matched.name_zh].filter(Boolean), artist: matched };
   }
 
   return { songs: [], names: [] };
@@ -263,11 +264,15 @@ export async function likedSongIds(userId) {
 
 /** Positive translation badges without downloading lyric bodies into the grid. */
 export async function translatedSongIds(ids) {
-  if (!ids.length) return new Set();
-  const { data, error } = await supabase.from('songs').select('id')
-    .in('id', ids).not('lyrics_english', 'is', null).neq('lyrics_english', '');
-  if (error) return new Set();
-  return new Set((data || []).map(song => song.id));
+  const found = new Set();
+  // Chunked: a long id list would overflow the request URL.
+  for (let from = 0; from < ids.length; from += 100) {
+    const { data, error } = await supabase.from('songs').select('id')
+      .in('id', ids.slice(from, from + 100)).not('lyrics_english', 'is', null).neq('lyrics_english', '');
+    if (error) return found;
+    for (const song of data || []) found.add(song.id);
+  }
+  return found;
 }
 
 /** Shared precomputed chart data; never download the catalogue in the browser. */
@@ -368,4 +373,29 @@ export async function catalogueHealthData() {
   const likeCounts = new Map();
   for (const { song_id } of likes) likeCounts.set(song_id, (likeCounts.get(song_id) || 0) + 1);
   return { songs, artists, songArtists, lineTranslations, lineComments, songComments, likeCounts };
+}
+
+/** Artists sharing songs with `artistId`, from the structured song_artists junction. Never throws. */
+export async function artistCollaborators(artistId, songIds) {
+  const links = [];
+  for (let from = 0; from < songIds.length; from += 100) {
+    const { data, error } = await supabase.from('song_artists')
+      .select('song_id, artist_id, artists(id, name_en, name_zh)').in('song_id', songIds.slice(from, from + 100));
+    if (error) return [];
+    links.push(...data);
+  }
+  return collaborators(links, artistId);
+}
+
+/** Songs with a real English translation column (the homepage "Translated" browse view). */
+export async function translatedSongs({ page = 0, pageSize = 36 } = {}) {
+  const limit = (page + 1) * pageSize;
+  const { data, error } = await supabase.from('songs').select(CARD_COLUMNS)
+    .not('lyrics_english', 'is', null).neq('lyrics_english', '')
+    .order('created_at', { ascending: false }).range(0, limit - 1);
+  if (error) {
+    console.error('translatedSongs failed:', error.message);
+    return { songs: [], hasMore: false, error };
+  }
+  return { songs: data || [], hasMore: (data || []).length === limit };
 }

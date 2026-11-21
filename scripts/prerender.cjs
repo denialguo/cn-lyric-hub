@@ -30,6 +30,7 @@ const { origin: DOMAIN } = require('../src/lib/site.json');
 const meta = require('../src/lib/pageMeta.js');
 const { repeatsOriginal } = require('../src/lib/multilingual.js');
 const { pickTrending, resolveCurated } = require('../src/lib/trending.js');
+const { rankPopular, collaborators } = require('../src/lib/artistHub.js');
 const { moreByArtist, relatedSongs, primaryArtistName, artistNames } = require('../src/lib/related.js');
 const DIST = './dist';
 
@@ -61,6 +62,19 @@ async function fetchAll(select, extra = '') {
     });
     all = all.concat(rows);
     if (rows.length < PAGE) break;
+  }
+  return all;
+}
+
+/** Any small table, paged. Used for the artist junction (structured collaborations). */
+async function fetchTable(table, select) {
+  let all = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await fetchRows(`${url}/rest/v1/${table}?select=${select}&order=id.asc`, {
+      apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + 999}`,
+    });
+    all = all.concat(rows);
+    if (rows.length < 1000) break;
   }
   return all;
 }
@@ -199,13 +213,24 @@ function songPage(template, song, related) {
   });
 }
 
-function artistPage(template, name, songs) {
+const songLinks = list => `<ul class="mt-3 space-y-2">${list.map(song =>
+  `<li><a class="text-primary" href="/song/${esc(encodeURIComponent(song.slug))}">${esc(song.title_zh || song.title_en)}</a></li>`).join('')}</ul>`;
+
+/**
+ * `hub` is optional: { collaborators: [{name, count}] } from song_artists. Without it (tests, a
+ * failed junction fetch) the page still lists every song.
+ */
+function artistPage(template, name, songs, hub = {}) {
   // Artist snapshots need cards, not another copy of every song's lyrics.
-  const cards = songs.map(({ id, slug, title_zh, title_en, artist_en, artist_zh, cover_url, tags, created_at }) =>
-    ({ id, slug, title_zh, title_en, artist_en, artist_zh, cover_url, tags, created_at })
+  const cards = songs.map(({ id, slug, title_zh, title_en, artist_en, artist_zh, cover_url, tags, created_at, lyrics_english, lyrics_chinese }) =>
+    ({ id, slug, title_zh, title_en, artist_en, artist_zh, cover_url, tags, created_at,
+       hasTranslation: hasTranslation({ lyrics_english, lyrics_chinese }) })
   ).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   const songCount = cards.length;
+  const translated = cards.filter(card => card.hasTranslation);
   const canonical = `${DOMAIN}/artist/${encodeURIComponent(name)}`;
+  const popular = songCount >= 8 ? rankPopular(cards, new Set(translated.map(card => card.id)), 6) : [];
+  const collabs = hub.collaborators || [];
   return render(template, {
     ...meta.artistMeta(name),
     canonical,
@@ -217,10 +242,13 @@ function artistPage(template, name, songs) {
     body:
       `<div class="min-h-screen bg-slate-950 text-white"><main class="max-w-6xl mx-auto px-6 py-12">` +
       `<h1 class="text-4xl font-black mb-2">${esc(name)}</h1>` +
-      `<p class="text-slate-400">${songCount} song${songCount === 1 ? '' : 's'} with Pinyin and English translations.</p>` +
-      `<ul class="mt-6 space-y-3">${cards.map(song =>
-        `<li><a class="text-primary" href="/song/${esc(encodeURIComponent(song.slug))}">${esc(song.title_zh || song.title_en)}</a></li>`
-      ).join('')}</ul>` +
+      `<p class="text-slate-400">${songCount} song${songCount === 1 ? '' : 's'} with Pinyin and English translations.` +
+      (translated.length ? ` ${translated.length} / ${songCount} translated.` : '') + `</p>` +
+      (popular.length ? `<section><h2 class="text-xl font-bold mt-8">Popular</h2>${songLinks(popular)}</section>` : '') +
+      (songCount >= 8 && translated.length ? `<section><h2 class="text-xl font-bold mt-8">With English translation</h2>${songLinks(translated.slice(0, 6))}</section>` : '') +
+      (collabs.length ? `<section><h2 class="text-xl font-bold mt-8">Collaborations</h2><ul class="mt-3 space-y-2">${collabs.map(c =>
+        `<li><a class="text-primary" href="/artist/${esc(encodeURIComponent(c.name))}">${esc(c.name)}</a> <span class="text-slate-400">${c.count} song${c.count === 1 ? '' : 's'}</span></li>`).join('')}</ul></section>` : '') +
+      `<section><h2 class="text-xl font-bold mt-8">All songs</h2>${songLinks(cards)}</section>` +
       `</main></div>`,
     pageData: { type: 'artist', key: name, data: cards },
   });
@@ -370,6 +398,20 @@ async function main() {
     done++;
   }
 
+  // Structured artist links (song_artists), not name strings, decide collaborations.
+  const [artistRows, linkRows] = await Promise.all([fetchTable('artists', 'id,name_en,name_zh'), fetchTable('song_artists', 'id,song_id,artist_id')]);
+  const artistById = new Map(artistRows.map(row => [row.id, row]));
+  const links = linkRows.map(link => ({ ...link, artists: artistById.get(link.artist_id) || null }));
+  const linksBySong = new Map();
+  for (const link of links) { if (!linksBySong.has(link.song_id)) linksBySong.set(link.song_id, []); linksBySong.get(link.song_id).push(link); }
+  const hubFor = (name, artistSongs) => {
+    const row = artistRows.find(item => item.name_en === name || item.name_zh === name);
+    if (!row) return {};
+    const songIds = new Set(artistSongs.map(song => song.id));
+    const relevant = links.filter(link => songIds.has(link.song_id));
+    return { collaborators: collaborators(relevant, row.id) };
+  };
+
   // Artist pages have the same duplicate-shell problem.
   let artistCount = 0;
   for (const [name, artistSongs] of artists) {
@@ -379,7 +421,7 @@ async function main() {
     // Skip names carrying characters that can't be a path segment — a mangled
     // filename wouldn't match its URL anyway.
     if (/[/\\:*?"<>|]/.test(name)) continue;
-    writePage(path.join('artist', name), artistPage(template, name, artistSongs));
+    writePage(path.join('artist', name), artistPage(template, name, artistSongs, hubFor(name, artistSongs)));
     artistCount++;
   }
 

@@ -169,7 +169,7 @@ const StatsPage = () => {
   }
 
   const {
-    songCount, topLiked, artistCount, translationCount, commentCount,
+    songCount, translatedSongCount, topLiked, artistCount, translationCount, commentCount,
     charFreq, compounds, toneData, lineLengthData, repeatedLines, yearData,
     diversityData, moodData, ghostData, signatureData, rhymeData, tagDist,
     totalLines, totalChars, uniqueCharCount, avgLines, totalLikes, longestSong, mostRepetitive,
@@ -222,7 +222,7 @@ const StatsPage = () => {
 
         {/* TOP STATS */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <StatCard icon={Music} label="Songs" value={songCount.toLocaleString()} />
+          <StatCard icon={Music} label="Songs" value={songCount.toLocaleString()} sub={translatedSongCount != null ? `${translatedSongCount.toLocaleString()} with English` : undefined} />
           <StatCard icon={Users} label="Artists" value={artistCount.toLocaleString()} color="text-violet-400" />
           <StatCard icon={Type} label="Characters" value={totalChars.toLocaleString()} sub={`${uniqueCharCount.toLocaleString()} unique`} color="text-amber-400" />
           <StatCard icon={Hash} label="Lines" value={totalLines.toLocaleString()} sub={`~${avgLines} per song`} color="text-emerald-400" />

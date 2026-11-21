@@ -1,6 +1,7 @@
 import { pinyin as getPinyin } from 'pinyin-pro';
 import { sify } from 'chinese-conv';
 import { isChinese } from '../utils/lyrics.js';
+import { repeatsOriginal } from './multilingual.js';
 
 const MOOD_KEYWORDS = {
   'Love': '爱情恋心吻亲甜蜜',
@@ -330,7 +331,11 @@ export function buildCatalogueStats(rows, counts) {
   const diversity = analyzeDiversity(songs);
   const totalChars = charFreq.reduce((sum, [, count]) => sum + count, 0);
   return {
-    songCount: songs.length, ...counts, totalLines, totalChars,
+    songCount: songs.length,
+    // Songs with a real English rendering (lines that merely repeat the original don't count).
+    translatedSongCount: songs.filter(song => (song.lyrics_english || '').split('\n').some((line, i) =>
+      line.trim() && !repeatsOriginal((song.lyrics_chinese || '').split('\n')[i], line))).length,
+    ...counts, totalLines, totalChars,
     avgLines: songs.length ? Math.round(totalLines / songs.length) : 0,
     uniqueCharCount: charFreq.length, charFreq: charFreq.slice(0, 50),
     compounds: analyzeCompounds(songs), toneData: analyzeTones(songs),

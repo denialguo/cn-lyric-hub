@@ -2,13 +2,24 @@ import site from '../lib/site.json';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { songsByArtist, likedSongIds } from '../lib/queries';
-import { ArrowLeft, Mic2, Disc } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { songsByArtist, likedSongIds, translatedSongIds, artistCollaborators } from '../lib/queries';
+import { rankPopular, applyFilter } from '../lib/artistHub';
+import { ArrowLeft, Mic2, Disc, Users } from 'lucide-react';
 import SongCard from '../components/SongCard';
 import { isConfirmedMissing, readPrerenderedPage } from '../lib/seo';
 import { SITE_NAME, artistMeta } from '../lib/pageMeta';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+
+const Row = ({ title, songs, likedIds, action }) => (
+  <section aria-label={title} className="mb-12">
+    <div className="flex items-baseline justify-between gap-4 mb-4"><h2 className="text-xl font-bold">{title}</h2>{action}</div>
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+      {songs.map(song => <SongCard key={song.id} song={song} initialLikeCount={song.song_likes ? song.song_likes[0]?.count || 0 : undefined} initialIsLiked={likedIds.has(song.id)} />)}
+    </div>
+  </section>
+);
 
 const ArtistPage = () => {
   const { name } = useParams(); // Gets 'Jay Chou' from url
@@ -28,6 +39,9 @@ const ArtistPage = () => {
   }
 
   const [songs, setSongs] = useState(() => readPrerenderedPage('artist', artistName) ?? []);
+  const [translated, setTranslated] = useState(() => new Set((readPrerenderedPage('artist', artistName) ?? []).filter(song => song.hasTranslation).map(song => song.id)));
+  const [collabs, setCollabs] = useState([]);
+  const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(songs.length === 0);
 
   useEffect(() => {
@@ -36,11 +50,18 @@ const ArtistPage = () => {
     setSongs(fallback ?? []);
     setLoading(!fallback);
     setLoadError(false);
-    songsByArtist(artistName).then(({ songs: found, error }) => {
+    setCollabs([]);
+    setFilter('all');
+    songsByArtist(artistName).then(({ songs: found, artist, error }) => {
       if (cancelled) return;
       setSongs(error ? fallback ?? [] : found);
       setLoadError(Boolean(error));
       setLoading(false);
+      if (error || !found.length) return;
+      // Two batched lookups for the whole page, never one per card.
+      const ids = found.map(song => song.id);
+      translatedSongIds(ids).then(set => { if (!cancelled) setTranslated(set); });
+      if (artist) artistCollaborators(artist.id, ids).then(list => { if (!cancelled) setCollabs(list); });
     });
     return () => { cancelled = true; };
   }, [artistName, reloadKey]);
@@ -82,8 +103,14 @@ const ArtistPage = () => {
             <div>
                 <h1 className="text-4xl md:text-5xl font-black tracking-tight mb-2">{artistName}</h1>
                 {((!loading && !loadError) || songs.length > 0) && <p className="text-slate-400 font-medium flex items-center gap-2">
-                    <Disc size={18} /> {songs.length} Songs Available
+                    <Disc size={18} /> {songs.length} {songs.length === 1 ? 'song' : 'songs'}
+                    {translated.size > 0 && <span className="text-slate-500">· {translated.size} / {songs.length} translated</span>}
                 </p>}
+                {songs.length > 0 && translated.size > 0 && (
+                  <div className="mt-3 h-1.5 w-48 max-w-full rounded-full bg-slate-800" role="img" aria-label={`${translated.size} of ${songs.length} songs have an English translation`}>
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round((translated.size / songs.length) * 100)}%` }} />
+                  </div>
+                )}
             </div>
         </div>
 
@@ -101,16 +128,43 @@ const ArtistPage = () => {
               <button onClick={() => navigate('/')} className="text-primary hover:underline text-sm font-medium">Browse the library</button>
             </div>
         ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {songs.map(song => (
-                    <SongCard
-                      key={song.id}
-                      song={song}
-                      initialLikeCount={song.song_likes ? song.song_likes[0]?.count || 0 : undefined}
-                      initialIsLiked={likedIds.has(song.id)}
-                    />
+          <>
+            {songs.length >= 8 && <Row title="Popular" songs={rankPopular(songs, translated)} likedIds={likedIds} />}
+            {songs.length >= 8 && translated.size > 0 && <Row title="With English translation" songs={applyFilter(songs, 'translated', translated).slice(0, 6)} likedIds={likedIds}
+              action={translated.size > 6 && <button type="button" onClick={() => setFilter('translated')} className="text-sm text-primary hover:underline min-h-11">See all {translated.size}</button>} />}
+            {collabs.length > 0 && (
+              <section aria-label="Collaborations" className="mb-12">
+                <h2 className="flex items-center gap-2 text-xl font-bold mb-4"><Users size={18} aria-hidden="true" /> Collaborations</h2>
+                <ul className="flex flex-wrap gap-2">
+                  {collabs.map(artist => (
+                    <li key={artist.id}><Link to={`/artist/${encodeURIComponent(artist.name)}`} className="inline-flex items-center min-h-11 px-4 rounded-full border border-slate-700 text-slate-200 hover:border-primary hover:text-primary transition-colors">
+                      {artist.name} <span className="ml-2 text-xs text-slate-500">{artist.count} {artist.count === 1 ? 'song' : 'songs'}</span>
+                    </Link></li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section aria-label="All songs">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h2 className="text-xl font-bold">All songs</h2>
+                {songs.length > 3 && <div role="group" aria-label="Filter songs" className="flex gap-1 rounded-full border border-slate-800 p-1">
+                  {[['all', 'All'], ['translated', 'Translated'], ['popular', 'Most popular'], ['newest', 'Newest']]
+                    .filter(([id]) => id !== 'translated' || translated.size > 0)
+                    .map(([id, label]) => (
+                      <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}
+                        className={`min-h-11 px-3 sm:px-4 rounded-full text-sm transition-colors ${filter === id ? 'bg-primary text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+                    ))}
+                </div>}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {applyFilter(songs, filter, translated).map(song => (
+                  <SongCard key={song.id} song={song} hasTranslation={translated.has(song.id)}
+                    initialLikeCount={song.song_likes ? song.song_likes[0]?.count || 0 : undefined}
+                    initialIsLiked={likedIds.has(song.id)} />
                 ))}
-            </div>
+              </div>
+            </section>
+          </>
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 import site from '../lib/site.json';
 import React, { useEffect, useState } from 'react';
-import { Music, Flame, Disc, Activity, Search, X } from 'lucide-react';
+import { Music, Flame, Disc, Activity, Search, X, Languages } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -13,7 +13,7 @@ import { Helmet } from 'react-helmet-async';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
 import { tify, sify } from 'chinese-conv';
-import { searchSongs, listSongs, trendingSongs, recentlyActiveSongs, classicSongs, likedSongIds, translatedSongIds } from '../lib/queries';
+import { searchSongs, listSongs, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds } from '../lib/queries';
 import { readString, writeString } from '../lib/storage';
 import { SITE_NAME, HOME_TITLE, HOME_DESCRIPTION, websiteJsonLd } from '../lib/pageMeta';
 
@@ -25,6 +25,7 @@ const TAB_QUERY = {
   trending: trendingSongs,
   new: recentlyActiveSongs,
   classics: classicSongs,
+  translated: translatedSongs,
 };
 
 // The hero sample cycles through real lyric-settings combinations. Fonts are the same
@@ -230,13 +231,14 @@ const HomePage = () => {
               {searchQuery.trim() ? `Search results for “${searchQuery.trim()}”` :
                activeTab === 'all' ? 'All Songs' :
                activeTab === 'trending' ? 'Popular Songs' :
-               activeTab === 'new' ? 'Recently Active' : 'Timeless Classics'}
+               activeTab === 'new' ? 'Recently Active' : activeTab === 'translated' ? 'With English Translation' : 'Timeless Classics'}
             </h2>
             {!searchQuery.trim() && <div className="home-categories" role="group" aria-label="Browse songs">
               {[
                 { id: 'all', label: 'All Songs', icon: Music },
                 { id: 'trending', label: 'Popular', icon: Flame },
                 { id: 'new', label: 'Recently Active', icon: Activity },
+                { id: 'translated', label: 'Translated', icon: Languages },
                 { id: 'classics', label: 'Classics', icon: Disc },
               ].map((tab) => (
                 <button key={tab.id} onClick={() => setActiveTab(tab.id)} aria-pressed={activeTab === tab.id} className="home-category">
