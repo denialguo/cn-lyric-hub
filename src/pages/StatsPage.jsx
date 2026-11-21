@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { tify } from 'chinese-conv';
 import { useTheme } from '../context/ThemeContext';
+import PhraseExplorer from '../components/PhraseExplorer';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
 import { readJson, writeJson } from '../lib/storage';
@@ -47,7 +48,7 @@ const StatCard = ({ icon: Icon, label, value, sub, color = 'text-primary' }) => 
 );
 
 const RankBar = ({ rank, label, value, maxValue, onClick, sub, action }) => (
-  <div onClick={onClick} className={`flex items-center gap-3 group ${onClick ? 'cursor-pointer' : ''}`}>
+  <div className="flex items-center gap-3 group">
     <span className="text-slate-600 text-xs font-mono w-5 text-right">{rank}</span>
     <div className="flex-1 relative">
       <div className="h-8 bg-slate-800/50 rounded-lg overflow-hidden">
@@ -55,7 +56,8 @@ const RankBar = ({ rank, label, value, maxValue, onClick, sub, action }) => (
           className="h-full bg-primary/20 rounded-lg transition-all duration-500 group-hover:bg-primary/30 flex items-center"
           style={{ width: `${Math.max((value / maxValue) * 100, 8)}%` }}
         >
-          <span className="text-sm text-white font-medium pl-3 truncate">{label}</span>
+          {onClick ? <button type="button" onClick={onClick} className="text-sm text-white font-medium pl-3 truncate min-h-8 text-left w-full hover:underline" title="See this phrase in the lyrics">{label}</button>
+            : <span className="text-sm text-white font-medium pl-3 truncate">{label}</span>}
         </div>
       </div>
     </div>
@@ -72,6 +74,7 @@ const EXCLUDED_KEY = 'phrase_exclusions';
 /** Most Used Phrases with a per-row exclude control. Exclusions are this browser's view only. */
 const PhrasesPanel = ({ compounds, sc }) => {
   const [excluded, setExcluded] = useState(() => sanitizeExcluded(readJson(EXCLUDED_KEY, [])));
+  const [explore, setExplore] = useState(null);
   const update = next => { setExcluded(next); writeJson(EXCLUDED_KEY, next); };
   const shown = remainingPhrases(compounds, excluded);
   const top = shown.slice(0, TOP_COUNT);
@@ -101,7 +104,7 @@ const PhrasesPanel = ({ compounds, sc }) => {
               {top.map(([word, count], i) => (
                 <M.li key={word} layout transition={{ type: 'spring', duration: .35, bounce: .1 }}
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -24 }}>
-                  <RankBar rank={i + 1} label={sc(word)} value={count} maxValue={top[0][1]}
+                  <RankBar rank={i + 1} label={sc(word)} value={count} maxValue={top[0][1]} onClick={() => setExplore(word)}
                     action={<button type="button" onClick={() => update(excludePhrase(excluded, word))} aria-label={`Hide ${sc(word)}`} title="Hide this phrase"
                       className="shrink-0 inline-flex items-center justify-center w-11 h-11 -mr-2 rounded-full text-slate-600 hover:text-white hover:bg-slate-800 transition-colors"><Minus size={14} aria-hidden="true" /></button>} />
                 </M.li>
@@ -111,11 +114,12 @@ const PhrasesPanel = ({ compounds, sc }) => {
           {top.length === 0 && <p className="text-slate-600 text-sm italic mb-6">Every phrase is hidden. Reset to bring them back.</p>}
           <div className="flex flex-wrap gap-2 pt-4 border-t border-slate-800">
             {chips.map(([word, count]) => (
-              <span key={word} className="bg-slate-800 text-slate-300 px-2 py-1 rounded text-sm border border-slate-700 hover:border-primary/50 hover:text-primary transition-colors cursor-default" title={`${count} uses`}>
+              <button type="button" key={word} onClick={() => setExplore(word)} className="bg-slate-800 text-slate-300 px-2 min-h-8 rounded text-sm border border-slate-700 hover:border-primary/50 hover:text-primary transition-colors" title={`${count} uses. See it in the lyrics`}>
                 {sc(word)} <span className="text-slate-600 text-[10px]">{count}</span>
-              </span>
+              </button>
             ))}
           </div>
+          {explore && <PhraseExplorer phrase={explore} display={sc(explore)} onClose={() => setExplore(null)} />}
         </>
       )}
     </div>

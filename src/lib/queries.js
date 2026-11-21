@@ -404,3 +404,22 @@ export async function translatedSongs({ page = 0, pageSize = 36 } = {}) {
   }
   return { songs: data || [], hasMore: (data || []).length === limit };
 }
+
+/**
+ * Songs whose lyrics contain `phrase` (either script), a page at a time. Returns the lyric
+ * columns because the explorer extracts matching lines client-side; pages are small (12) so
+ * the payload stays modest. Never throws.
+ */
+export async function songsContainingPhrase(phrase, { page = 0, pageSize = 12 } = {}) {
+  const filter = buildNameFilter(phrase, { enColumns: [], zhColumns: ['lyrics_chinese'] });
+  if (!filter) return { songs: [], hasMore: false };
+  const from = page * pageSize;
+  const { data, error } = await supabase.from('songs')
+    .select('id, slug, title_zh, title_en, artist_en, artist_zh, lyrics_chinese, lyrics_pinyin, lyrics_english')
+    .or(filter).order('id').range(from, from + pageSize); // one extra row tells us whether there is a next page
+  if (error) {
+    console.error('songsContainingPhrase failed:', error.message);
+    return { songs: [], hasMore: false, error };
+  }
+  return { songs: (data || []).slice(0, pageSize), hasMore: (data || []).length > pageSize };
+}
