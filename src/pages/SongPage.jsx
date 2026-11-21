@@ -2,7 +2,7 @@ import site from '../lib/site.json';
 import { selectedLineTranslation, matchesLine } from '../lib/lineAnchors';
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { Music, Info, Type, Plus, Minus, RotateCcw } from 'lucide-react';
+import { Music, Info, Type, Plus, Minus, RotateCcw, ArrowUp } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { tify, sify } from 'chinese-conv'; 
 import { useAuth } from '../context/AuthContext';
@@ -98,6 +98,7 @@ const SongPage = () => {
   const { hash } = useLocation();
   const [flashLine, setFlashLine] = useState(null);
   const [cardLine, setCardLine] = useState(null);
+  const [showTop, setShowTop] = useState(false);
   const { scriptMode, toggleScript, lyricColors, setLyricColors } = useTheme(); 
   
   const [song, setSong] = useState(() => readPrerenderedPage('song', slug));
@@ -244,6 +245,14 @@ const SongPage = () => {
       .then(({ data }) => { if (!cancelled) setSubmitterUsername(data?.username ?? null); });
     return () => { cancelled = true; };
   }, [song?.user_id]);
+
+  // "Back to top" only once the page is long enough to need it.
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 900);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Only a real, loaded song counts as viewed.
   useEffect(() => { if (song?.slug && song.slug === slug) recordView(song); }, [song, slug]);
@@ -698,6 +707,8 @@ const SongPage = () => {
         </AnimatePresence>
       </div>
       <RelatedSongs song={song} />
+      {showTop && <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+        className="fixed bottom-4 left-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 text-slate-300 shadow-lg hover:text-white"><ArrowUp size={18} aria-hidden="true" /></button>}
       {cardLine !== null && <ShareCardDialog onClose={() => setCardLine(null)} data={{
         title: displayTitle, artist: primaryArtist,
         original: chineseLines[cardLine] || '', pinyin: fontSettings.pinyin >= 0 ? pinyinLines[cardLine] || '' : '',

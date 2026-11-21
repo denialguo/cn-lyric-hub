@@ -423,3 +423,13 @@ export async function songsContainingPhrase(phrase, { page = 0, pageSize = 12 } 
   }
   return { songs: (data || []).slice(0, pageSize), hasMore: (data || []).length > pageSize };
 }
+
+/** A random song slug (covered songs only, so the landing page looks right). Null on failure. */
+export async function randomSongSlug() {
+  const covered = query => query.neq('cover_url', '');
+  const { count, error } = await covered(supabase.from('songs').select('id', { count: 'exact', head: true }));
+  if (error || !count) return null;
+  const offset = Math.floor(Math.random() * count);
+  const { data } = await covered(supabase.from('songs').select('slug')).order('id').range(offset, offset);
+  return data?.[0]?.slug ?? null;
+}

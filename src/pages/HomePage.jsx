@@ -1,7 +1,7 @@
 import site from '../lib/site.json';
 import React, { useEffect, useState } from 'react';
-import { Music, Flame, Disc, Activity, Languages } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Music, Flame, Disc, Activity, Languages, Shuffle } from 'lucide-react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useTheme } from '../context/ThemeContext';
@@ -19,7 +19,7 @@ import { Helmet } from 'react-helmet-async';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
 import { tify, sify } from 'chinese-conv';
-import { listSongs, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds } from '../lib/queries';
+import { listSongs, randomSongSlug, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds } from '../lib/queries';
 import { readString, writeString } from '../lib/storage';
 import { SITE_NAME, HOME_TITLE, HOME_DESCRIPTION, websiteJsonLd } from '../lib/pageMeta';
 
@@ -58,6 +58,14 @@ const HomePage = () => {
   const { user, profile } = useAuth();
   const { scriptMode } = useTheme();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  const [picking, setPicking] = useState(false);
+  const surprise = async () => {
+    setPicking(true);
+    const slug = await randomSongSlug();
+    setPicking(false);
+    if (slug) navigate(`/song/${slug}`); else toast.error('Couldn’t pick a song. Try again.');
+  };
   const [songs, setSongs] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const savedTab = readString('homeTab', 'trending');
@@ -199,6 +207,7 @@ const HomePage = () => {
               <label htmlFor="song-search" className="sr-only">Search all songs and artists</label>
               <SearchBox value={searchQuery} onChange={setSearchQuery} />
             </form>
+            <button type="button" onClick={surprise} disabled={picking} className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm text-slate-400 hover:text-primary disabled:opacity-50"><Shuffle size={14} aria-hidden="true" /> Surprise me with a song</button>
           </div>
           <figure className="home-reading-example" aria-label="Pinyin reading example">
             <p className="home-eyebrow">Character by character</p>
