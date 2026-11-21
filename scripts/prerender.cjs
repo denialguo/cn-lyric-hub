@@ -402,8 +402,6 @@ async function main() {
   const [artistRows, linkRows] = await Promise.all([fetchTable('artists', 'id,name_en,name_zh'), fetchTable('song_artists', 'id,song_id,artist_id')]);
   const artistById = new Map(artistRows.map(row => [row.id, row]));
   const links = linkRows.map(link => ({ ...link, artists: artistById.get(link.artist_id) || null }));
-  const linksBySong = new Map();
-  for (const link of links) { if (!linksBySong.has(link.song_id)) linksBySong.set(link.song_id, []); linksBySong.get(link.song_id).push(link); }
   const hubFor = (name, artistSongs) => {
     const row = artistRows.find(item => item.name_en === name || item.name_zh === name);
     if (!row) return {};

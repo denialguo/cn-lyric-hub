@@ -39,7 +39,8 @@ export default function CatalogueHealthPage() {
         const [{ auditCatalogue }, data] = await Promise.all([import('../lib/catalogueAudit'), catalogueHealthData()]);
         const records = auditCatalogue(data);
         const rows = rankWork(records, { likes: data.likeCounts });
-        const translated = records.filter(r => r.health.translation === 'ok' || r.health.translation === 'review').length;
+        // Statuses differ slightly between audit versions (review / line_mismatch); anything not missing counts.
+        const translated = records.filter(r => r.health.translation !== 'missing' && r.health.translation !== 'not_applicable' && r.health.translation !== 'original_language').length;
         if (!cancelled) setState({ status: 'ready', rows, total: records.length, translated });
       } catch (error) {
         console.error('Catalogue health failed:', error);

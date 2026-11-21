@@ -8,7 +8,7 @@ import ArtistSearch from '../components/ArtistSearch';
 import DuplicateWarning from '../components/DuplicateWarning';
 import SongPreview from '../components/SongPreview';
 import TranslatorNotesPanel from '../components/TranslatorNotesPanel';
-import { toReviewNotes, notesForStorage, noteCommentRows } from '../lib/translatorNotes';
+import { toReviewNotes, notesForStorage, noteCommentRows, isMissingColumnError } from '../lib/translatorNotes';
 import { useDuplicateCheck } from '../hooks/useDuplicateCheck';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -142,20 +142,27 @@ const AddSongPage = () => {
       };
 
       let failedNotes = 0;
+      let droppedNotes = 0;
       if (publishesDirectly) {
         const saved = await publishSong(shared, selectedArtists);
         // Only notes the admin flagged become (public) line comments; the rest are dropped.
         failedNotes = await publishNoteComments(noteCommentRows(saved.id, user.id, translatorNotes, shared.lyrics_chinese));
       } else {
-        // Sent only when present, so submissions keep working before the translator_notes migration is applied.
+        // Sent only when present, so ordinary submissions never depend on the translator_notes migration.
         const notes = translatorNotes.length ? { translator_notes: notesForStorage(translatorNotes) } : {};
-        const { error } = await supabase.from('song_submissions').insert({ ...shared, ...notes, status: 'pending' });
+        let { error } = await supabase.from('song_submissions').insert({ ...shared, ...notes, status: 'pending' });
+        if (error && notes.translator_notes && isMissingColumnError(error, 'translator_notes')) {
+          // The migration isn't applied yet: still send the song, and say plainly that the notes weren't sent.
+          ({ error } = await supabase.from('song_submissions').insert({ ...shared, status: 'pending' }));
+          droppedNotes = translatorNotes.length;
+        }
         if (error) throw error;
       }
 
       removeKeys('song_draft_form', 'song_draft_tags', 'song_draft_artists_obj', 'song_draft_notes');
 
       toast.success(publishesDirectly ? 'Song published successfully!' : 'Submitted for review! An admin will publish it.');
+      if (droppedNotes) toast.warning(`Submitted, but the ${droppedNotes} translator note(s) could not be attached yet (the notes feature isn’t enabled on the server). Tell the reviewer in person.`);
       if (failedNotes) toast.warning(`${failedNotes} translator note comment(s) could not be posted.`);
       navigate('/');
     } catch (err) {

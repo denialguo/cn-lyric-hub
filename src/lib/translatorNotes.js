@@ -32,3 +32,10 @@ export function noteCommentRows(songId, userId, notes, lyricsChinese) {
     content: `Translator's note: ${note.note}`.slice(0, 2000),
   }));
 }
+
+/**
+ * PostgREST's "unknown column" failure (PGRST204) for `column`. Before the translator_notes
+ * migration is applied, inserting that column into song_submissions fails this way.
+ */
+export const isMissingColumnError = (error, column) =>
+  error?.code === 'PGRST204' && String(error.message ?? '').includes(column);

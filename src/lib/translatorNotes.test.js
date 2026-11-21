@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toReviewNotes, notesForStorage, noteContext, noteCommentRows } from './translatorNotes.js';
+import { toReviewNotes, notesForStorage, noteContext, noteCommentRows, isMissingColumnError } from './translatorNotes.js';
 
 test('toReviewNotes keeps only well-formed notes and never returns UI state into storage', () => {
   const notes = toReviewNotes([{ line: 2, note: ' Idiom ' }, { line: 0, note: 'x' }, { line: 1, note: ' ' }, null, { line: 'a', note: 'x' }]);
@@ -22,4 +22,12 @@ test('only flagged notes become comments, anchored to the published lyric line',
   assert.deepEqual(noteCommentRows(7, 'u1', notes, 'a\nb\n'), [
     { song_id: 7, line_index: 1, original_line: 'b', user_id: 'u1', content: "Translator's note: Pun" },
   ]);
+});
+
+test('recognises the unknown-column error for translator_notes only', () => {
+  const missing = { code: 'PGRST204', message: "Could not find the 'translator_notes' column of 'song_submissions' in the schema cache" };
+  assert.equal(isMissingColumnError(missing, 'translator_notes'), true);
+  assert.equal(isMissingColumnError({ ...missing, message: "Could not find the 'status' column" }, 'translator_notes'), false);
+  assert.equal(isMissingColumnError({ code: '42501', message: 'translator_notes' }, 'translator_notes'), false);
+  assert.equal(isMissingColumnError(null, 'translator_notes'), false);
 });
