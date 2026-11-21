@@ -17,6 +17,7 @@ import LineSidebar from '../components/LineSidebar';
 import RelatedSongs from '../components/RelatedSongs';
 import LineActions from '../components/LineActions';
 import ShareCardDialog from '../components/ShareCardDialog';
+import SelectionLookup from '../components/SelectionLookup';
 import SongShare from '../components/SongShare';
 import { lineElementId, parseLineHash, resolveLine, buildLineHash } from '../lib/lineLinks';
 import { youtubeId } from '../lib/youtube';
@@ -570,7 +571,7 @@ const SongPage = () => {
            
            <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}
-           <div className="space-y-4" data-lyric-font={lyricFont} data-pinyin-room={fontSettings.roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
+           <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={fontSettings.roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
             {(() => {
               const effective = lines.map((_, i) => selectedLineTranslation(customTranslations[i], canonicalLines[i]) ?? (englishLines[i] || ""));
               // Identical adjacent English shows once; hide the repeat but keep every Chinese line.
@@ -707,6 +708,7 @@ const SongPage = () => {
         </AnimatePresence>
       </div>
       <RelatedSongs song={song} />
+      <SelectionLookup containerSelector="[data-lyric-list]" />
       {showTop && <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         className="fixed bottom-4 left-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 text-slate-300 shadow-lg hover:text-white"><ArrowUp size={18} aria-hidden="true" /></button>}
       {cardLine !== null && <ShareCardDialog onClose={() => setCardLine(null)} data={{
