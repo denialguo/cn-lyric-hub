@@ -21,6 +21,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const CataloguePage = lazy(() => import('./pages/CataloguePage'));
 const ArtistPage = lazy(() => import('./pages/ArtistPage'));
+const VideoReviewPage = import.meta.env.DEV ? lazy(() => import('./pages/VideoReviewPage')) : null;
 const KaraokePage = lazy(() => import('./pages/KaraokePage'));
 const CatalogueHealthPage = lazy(() => import('./pages/CatalogueHealthPage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
@@ -55,6 +56,7 @@ const App = () => {
               <Route path="/add" element={<AddSongPage />} />
               <Route path="/edit/:id" element={<EditSongPage />} />
               <Route path="/admin" element={<AdminDashboard />} />
+              {import.meta.env.DEV && <Route path="/admin/video-review" element={<VideoReviewPage />} />}
               <Route path="/admin/health" element={<CatalogueHealthPage />} />
               <Route path="/admin/review/:id" element={<EditSongPage isReviewMode={true} />} />
               <Route path="/profile" element={<ProfilePage />} />

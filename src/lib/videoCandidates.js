@@ -1,0 +1,119 @@
+import { repeatsOriginal } from './multilingual.js';
+import { normalizeForMatch } from './lyricAlign.js';
+
+const PRIORITY_ARTISTS = /jay chou|faye wong|eason chan|jj lin|g\.?e\.?m\.?|beyond|teresa teng|周杰[倫伦]|王菲|[陳陈]奕迅|林俊[傑杰]|[鄧邓]紫棋|[鄧邓][麗丽]君/i;
+const VERSIONS = /\b(?:live|concert|remix|cover|sped[ -]?up|slowed|reverb|nightcore|karaoke|instrumental|acoustic|demo|reaction|fan[ -]?edit|shorts|remastered)\b|現場|现场|演唱[會会]|翻唱|伴奏|混音|加速|降[調调]|慢速|純音樂|纯音乐|飯製|饭制|解說|解说|我是歌手|中国好声音|中國好聲音|天賜|天赐|夢想的聲音|梦想的声音|聲生不息|声生不息|跨年|晚会|晚會/gi;
+// Identity hints still require YouTube verification and a human provenance check.
+// EEG primary channel: https://www.youtube.com/channel/UCs9f8LhgPIEmERSfn5zsc_A
+const LABEL_NAMES = ['warnermusictaiwan', 'warnermusichk', 'universalmusichongkong', 'universalmusictaiwan', 'universalmusichk', 'sonymusictaiwan', '台湾索尼音乐', 'rockrecords', '滚石唱片', '华纳音乐', '相信音乐', '福茂唱片', '华研国际', '英皇娱乐', 'eegmusic'];
+const genericChannel = /^(?:official|channel|官方|专属|频道|music|音乐)*$/;
+function channelIdentity(channel, identities) {
+  let remainder = channel;
+  for (const name of [...identities].sort((a, b) => b.length - a.length)) remainder = remainder.replaceAll(name, '');
+  return remainder !== channel && genericChannel.test(remainder);
+}
+const names = song => [song.artist_en, song.artist_zh].flatMap(value => String(value || '').split(/[,，、/&]/)).map(normalizeForMatch).filter(value => value.length > 1);
+const contains = (text, values) => values.some(value => text.includes(value));
+
+export function priorityForSong(song, curated = []) {
+  const reasons = [];
+  let score = 0;
+  const add = (condition, points, reason) => { if (condition) { score += points; reasons.push(reason); } };
+  add(curated.includes(song.slug), 100, 'curated catalogue song');
+  add(PRIORITY_ARTISTS.test(`${song.artist_en} ${song.artist_zh}`), 40, 'requested priority artist');
+  add(String(song.lyrics_english || '').split('\n').some((line, i) => line.trim() && !repeatsOriginal(String(song.lyrics_chinese || '').split('\n')[i], line)), 30, 'English translation available');
+  const original = String(song.lyrics_chinese || '').split('\n');
+  const pinyin = String(song.lyrics_pinyin || '').split('\n');
+  add(original.some(line => /\p{Script=Han}/u.test(line)) && original.length === pinyin.length && original.every((line, i) => !/\p{Script=Han}/u.test(line) || pinyin[i]?.trim()), 10, 'pinyin present for every Han line');
+  add(Boolean(song.cover_url), 5, 'cover available');
+  add(Boolean(song.title_zh && song.artist_zh && song.artist_en), 5, 'bilingual metadata available');
+  return { score, reasons };
+}
+
+/** Heuristic evidence score, not a calibrated probability or recording approval. */
+export function scoreVideo(song, video, expectedDuration) {
+  const title = normalizeForMatch(video.title);
+  const artistNames = names(song);
+  const titleNames = [song.title_zh, song.title_en].map(normalizeForMatch).filter(Boolean);
+  const channel = normalizeForMatch(video.channel);
+  const reasons = [];
+  const warnings = ['Recording and timing must both be checked against playback.'];
+  const rejected = [];
+  const own = normalizeForMatch(`${song.title_zh} ${song.title_en}`);
+  const markers = [...String(video.title || '').matchAll(VERSIONS)].map(match => match[0]);
+  for (const marker of markers) if (!own.includes(normalizeForMatch(marker))) rejected.push(`different version: ${marker}`);
+  if (!/^[\w-]{11}$/.test(video.video_id || '')) rejected.push('invalid video id');
+  if (!contains(title, titleNames)) rejected.push('song title not found');
+  const artistInTitle = contains(title, artistNames);
+  const artistInChannel = contains(channel, artistNames);
+  if (!artistInTitle && !artistInChannel) rejected.push('artist not found in title or channel');
+  if (video.inspection_error) rejected.push(`metadata inspection failed: ${video.inspection_error}`);
+  if (video.playable_in_embed === false) rejected.push('embedding disabled');
+  if (video.availability && !['public', 'unlisted'].includes(video.availability)) rejected.push(`video availability: ${video.availability}`);
+  if (video.is_live || video.live_status === 'is_live' || video.live_status === 'is_upcoming') rejected.push('live stream or upcoming video');
+  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+  const expected = Number.isFinite(expectedDuration) && expectedDuration > 0 ? expectedDuration : null;
+  const delta = duration !== null && expected !== null ? Math.round((duration - expected) * 100) / 100 : null;
+  const gap = delta === null ? null : Math.abs(delta);
+  if (duration !== null && duration < 90 && (expected === null || expected >= 90)) rejected.push('short clip');
+  if (gap !== null && gap > Math.max(90, expected * 0.3)) rejected.push('duration too far from recording');
+  const verified = video.channel_is_verified === true;
+  const topic = / - Topic$/i.test(video.channel || '') && artistInChannel && /auto-generated by youtube|provided to youtube by/i.test(video.description || '');
+  // The catalogue has Chinese/English names; this official channel also carries her Japanese name.
+  const identities = artistNames.includes('teresateng') ? [...artistNames, 'テレサテン'] : artistNames;
+  const officialArtist = verified && channelIdentity(channel, identities);
+  const officialLabel = verified && channelIdentity(channel, LABEL_NAMES);
+  const official = officialArtist || officialLabel || topic;
+  const kind = topic ? 'topic' : /official audio|官方音[源频頻]/i.test(video.title) ? 'official_audio'
+    : /lyric|歌[詞词]/i.test(video.title) ? 'lyric_video' : /music video|official mv|官方.*mv|mv官方/i.test(video.title) ? 'music_video' : 'upload';
+  const reputable = verified || (Number.isFinite(video.view_count) && video.view_count >= 100000);
+  let sourceRank = officialArtist ? 0 : officialLabel ? 1 : 5;
+  if (official && kind === 'official_audio') sourceRank = 2;
+  if (official && kind === 'lyric_video') sourceRank = 3;
+  if (topic) sourceRank = 4;
+  if (officialArtist) reasons.push('verified channel name matches artist (review identity)');
+  else if (officialLabel) reasons.push('verified recognized label channel (review artist relationship)');
+  else if (topic) reasons.push('artist Topic channel with auto-generated release description');
+  else warnings.push('Official provenance unconfirmed; review uploader and recording.');
+  reasons.push('title spelling matches');
+  if (artistInTitle) reasons.push('artist spelling in video title');
+  if (gap === null) warnings.push('Duration unavailable; cannot validate recording length.');
+  else if (gap <= 2) reasons.push('duration within 2 seconds');
+  else if (gap <= 6) warnings.push(`Minor duration mismatch (${delta > 0 ? '+' : ''}${delta}s).`);
+  else warnings.push(`Duration mismatch (${delta > 0 ? '+' : ''}${delta}s); possible intro/outro or different recording. Offset unknown.`);
+  let confidence = 0.3 + (artistInTitle ? 0.15 : 0.08) + (official ? 0.2 : reputable ? 0.08 : 0)
+    + (gap === null ? 0 : gap <= 2 ? 0.33 : gap <= 6 ? 0.23 : gap <= 15 ? 0.1 : 0);
+  if (gap === null) confidence = Math.min(confidence, 0.6);
+  if (!official) confidence = Math.min(confidence, reputable ? 0.79 : 0.59);
+  if (gap !== null && gap > 6) confidence = Math.min(confidence, 0.74);
+  if (rejected.length) confidence = 0;
+  if (!official && gap !== null && gap > 6) rejected.push('unofficial upload with unexplained duration mismatch');
+  const broadcast = /\b(?:ttv|zjstv|cctv|tvb)\b|zhejiang stv|浙江卫视|浙江衛視|台視|台视/i.test(video.channel || '');
+  if (broadcast && !/\blive\b|現場|现场|演唱[會会]/i.test(`${song.title_zh} ${song.title_en}`)) rejected.push('broadcast performance; studio recording unconfirmed');
+  if (rejected.length) confidence = 0;
+  const safe = !rejected.length && gap !== null && (official || reputable);
+  return { ...video, youtube_url: `https://www.youtube.com/watch?v=${video.video_id}`, duration, duration_delta: delta,
+    duration_class: gap === null ? 'unknown' : gap <= 2 ? 'exact' : gap <= 6 ? 'minor' : 'mismatch',
+    official_evidence: official, source_rank: sourceRank, kind, confidence: Math.round(confidence * 100) / 100,
+    match: safe && confidence >= 0.85 ? 'high' : safe ? 'reviewable' : 'unsafe', reasons, warnings, rejected,
+    review_required: true, likely_global_offset_ms: null };
+}
+
+export function rankVideos(videos) {
+  return [...videos].sort((a, b) => Number(a.match === 'unsafe') - Number(b.match === 'unsafe') || a.source_rank - b.source_rank || b.confidence - a.confidence);
+}
+
+export function batchMetrics(songs) {
+  const tops = songs.map(song => song.candidates?.find(video => video.match !== 'unsafe')).filter(Boolean);
+  const count = predicate => tops.filter(predicate).length;
+  return { researched: songs.length, search_errors: songs.filter(song => song.error).length,
+    official_candidates: count(video => video.official_evidence), unofficial_candidates: count(video => !video.official_evidence),
+    no_safe_candidate: songs.filter(song => !song.error && !song.candidates?.some(video => video.match !== 'unsafe')).length, high_video_match: count(video => video.match === 'high'),
+    reviewable_video_match: count(video => video.match === 'reviewable'),
+    exact_duration: count(video => video.duration_class === 'exact'), minor_duration: count(video => video.duration_class === 'minor'),
+    duration_mismatch_review: count(video => video.duration_class === 'mismatch'),
+    timing_high: count(video => video.timing_draft?.verdict === 'high'),
+    timing_reviewable: count(video => video.timing_draft?.verdict === 'reviewable'),
+    timing_failed: count(video => !video.timing_draft || video.timing_draft.verdict === 'unusable'),
+    approved_recordings: 0, human_verified_timings: 0 };
+}

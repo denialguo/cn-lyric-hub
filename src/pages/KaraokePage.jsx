@@ -48,15 +48,16 @@ function Player({ song, videoId, onClock }) {
   );
 }
 
-export default function KaraokePage() {
+export default function KaraokePage({ localReview = null, onLocalVerify, onLocalChange }) {
   const { slug: routeSlug } = useParams();
-  const slug = routeSlug ?? DEMO_SLUG;
+  const slug = localReview?.song.slug ?? routeSlug ?? DEMO_SLUG;
+  const localKey = localReview?.storageKey || slug;
   const { user, profile } = useAuth();
   const { scriptMode, lyricColors } = useTheme();
   const { toast, confirm } = useToast();
 
-  const [song, setSong] = useState(slug === DEMO_SLUG ? DEMO_SONG : null);
-  const [status, setStatus] = useState(slug === DEMO_SLUG ? 'ready' : 'loading');
+  const [song, setSong] = useState(localReview?.song ?? (slug === DEMO_SLUG ? DEMO_SONG : null));
+  const [status, setStatus] = useState(localReview || slug === DEMO_SLUG ? 'ready' : 'loading');
   const [prefs, setPrefs] = useState(() => ({ ...DEFAULT_PREFS, ...readJson('karaoke_prefs', {}) }));
   // Same key and shape SongPage uses, so Appearance choices carry over.
   const [fontSettings, setFontSettings] = useState(() => readJson('lyric_font_settings', { pinyin: 3, zh: 5, en: 3 }));
@@ -78,6 +79,7 @@ export default function KaraokePage() {
 
   // Load the song (the demo is bundled).
   useEffect(() => {
+    if (localReview) { setSong(localReview.song); setStatus('ready'); return; }
     if (slug === DEMO_SLUG) { setSong(DEMO_SONG); setStatus('ready'); return; }
     let cancelled = false;
     setStatus('loading');
@@ -88,11 +90,11 @@ export default function KaraokePage() {
         setStatus(error ? 'error' : data ? 'ready' : 'missing');
       });
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [slug, localReview]);
 
   const canonical = useMemo(() => (song?.lyrics_chinese || '').split('\n'), [song]);
   const videoId = youtubeId(song?.youtube_url);
-  const canEdit = isAdmin(user, profile) || import.meta.env.DEV;
+  const canEdit = Boolean(localReview) || isAdmin(user, profile) || import.meta.env.DEV;
   const canSync = slug === DEMO_SLUG || Boolean(videoId);
 
   // Where timing comes from: reviewers resume their local draft, else see what the database has
@@ -104,6 +106,14 @@ export default function KaraokePage() {
       setCues(nextCues); setReview(nextReview); setOrigin(nextOrigin); setReviewCursor(-1);
       setPointer(nextUnstamped(nextCues, canonical, 0));
     };
+    if (localReview) {
+      const stored = loadCues(localKey, canonical.length);
+      if (stored.length) { apply(stored, { ...NO_REVIEW, ...loadReviewState(localKey) }, 'local'); setEditing(true); return; }
+      const parsed = parseDraft(JSON.stringify(localReview.draft), canonical.length, { songId: song.id, videoId });
+      if (parsed.ok) apply(parsed.cues, { meta: parsed.meta, offsetMs: parsed.offsetMs, source: parsed.source, sourceRef: parsed.sourceRef, confidence: parsed.confidence }, 'draft-file');
+      setEditing(true);
+      return;
+    }
     if (slug === DEMO_SLUG) { apply(loadCues(slug, canonical.length), NO_REVIEW, 'demo'); return; }
     const local = canEdit ? loadCues(slug, canonical.length) : [];
     if (local.length) { apply(local, { ...NO_REVIEW, ...loadReviewState(slug) }, 'local'); return; }
@@ -116,7 +126,7 @@ export default function KaraokePage() {
       apply(playback.cues, { meta: {}, offsetMs: playback.offsetMs, source: row.source, sourceRef: row.source_ref, confidence: row.confidence }, row.verified ? 'verified' : 'database-draft');
     });
     return () => { cancelled = true; };
-  }, [song, slug, canonical, videoId, canEdit]);
+  }, [song, slug, canonical, videoId, canEdit, localReview, localKey]);
 
   // Keep the latest clock in state without re-creating the player.
   const handleClock = useCallback(next => {
@@ -138,7 +148,8 @@ export default function KaraokePage() {
   // Every edit is kept in this browser; nothing reaches the database until a reviewer verifies.
   const commit = (nextCues, nextReview = review) => {
     setCues(nextCues); setReview(nextReview);
-    saveCues(slug, nextCues); saveReviewState(slug, nextReview);
+    if (localReview) onLocalChange?.();
+    saveCues(localKey, nextCues); saveReviewState(localKey, nextReview);
     if (origin !== 'demo') setOrigin('local');
   };
   const stamp = useCallback(() => {
@@ -149,7 +160,7 @@ export default function KaraokePage() {
     commit(next, { ...review, meta: markManual(review.meta, pointer) });
     setPointer(nextUnstamped(next, canonical, pointer + 1));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cues, pointer, canonical, slug, review]);
+  }, [cues, pointer, canonical, slug, review, onLocalChange]);
   const nudge = (line, delta) => commit(nudgeLine(cues, line, delta), { ...review, meta: markManual(review.meta, line) });
   const clearLine = line => {
     const meta = { ...review.meta };
@@ -212,6 +223,12 @@ export default function KaraokePage() {
     const counts = reviewCounts(cues, review.meta, canonical);
     const row = buildTimingRow({ songId: song.id, videoId, cues, offsetMs: review.offsetMs, source: review.source, sourceRef: review.sourceRef, confidence: review.confidence, verified: true, lineCount: canonical.length });
     if (!row) { toast.error('Nothing to save yet: stamp some lines against this song’s video first.'); return; }
+    if (localReview) {
+      if (!await confirm('Have you checked every line and the global offset against this video? This only prepares a local payload.', { confirmLabel: 'Approve timing locally' })) return;
+      onLocalVerify?.({ ...row, verified: false });
+      toast.success('Timing approval prepared locally');
+      return;
+    }
     const caveat = counts.uncertain || counts.none ? ` ${counts.uncertain} uncertain and ${counts.none} unstamped line(s) remain.` : '';
     if (!await confirm(`Publish this timing so every listener gets karaoke for this video?${caveat}`, { confirmLabel: 'Verify and publish' })) return;
     setSaving(true);
@@ -255,11 +272,11 @@ export default function KaraokePage() {
         <title>{`${title} — Karaoke | CN Lyrics`}</title>
         <meta name="robots" content="noindex, follow" />
       </Helmet>
-      {!focus && <Navbar />}
+      {!focus && !localReview && <Navbar />}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="min-w-0">
-            {slug !== DEMO_SLUG && <Link to={`/song/${song.slug}`} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white min-h-11"><ArrowLeft size={14} aria-hidden="true" /> Back to song page</Link>}
+            {slug !== DEMO_SLUG && !localReview && <Link to={`/song/${song.slug}`} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white min-h-11"><ArrowLeft size={14} aria-hidden="true" /> Back to song page</Link>}
             <h1 className="text-xl sm:text-2xl font-black text-white truncate">{title} <span className="text-sm font-medium text-slate-400">Karaoke {slug === DEMO_SLUG && '(demo)'}</span></h1>
           </div>
         </div>
@@ -297,7 +314,7 @@ export default function KaraokePage() {
                 clock={clock} pointerLine={pointer} lyricLines={canonical} cues={cues} meta={review.meta}
                 offsetMs={review.offsetMs} onOffset={setOffset} origin={origin} saving={saving}
                 onStamp={stamp} onCopy={copyJson} onClear={clearCues} onLoadDraft={loadDraft}
-                onDownload={downloadDraft} onNextReview={nextToReview} onVerify={verify}
+                onDownload={downloadDraft} onNextReview={nextToReview} onVerify={verify} verifyLabel={localReview ? 'Approve timing locally' : 'Verify'}
               />
             )}
           </div>
