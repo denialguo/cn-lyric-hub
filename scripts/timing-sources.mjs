@@ -27,16 +27,32 @@ export function readClient() {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const HEADERS = { 'User-Agent': 'cnlyrics-timing-draft/0.1 (+https://cnlyrics.app)' };
 
-async function getJson(url, tries = 3) {
+// One shared pacing gate: LRCLIB is a free community service and answers 429 when hammered.
+let nextSlot = 0;
+const SPACING_MS = 400;
+async function pace() {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + SPACING_MS;
+  if (at > now) await sleep(at - now);
+}
+
+async function getJson(url, tries = 6) {
   for (let attempt = 1; ; attempt++) {
+    await pace();
     try {
       const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(20000) });
       if (response.status === 404) return [];
+      if (response.status === 429 || response.status >= 500) {
+        const wait = Number(response.headers.get('retry-after')) * 1000 || 4000 * attempt;
+        nextSlot = Math.max(nextSlot, Date.now() + wait); // everyone backs off, not just this request
+        throw new Error(`LRCLIB ${response.status}`);
+      }
       if (!response.ok) throw new Error(`LRCLIB ${response.status}`);
       return await response.json();
     } catch (error) {
       if (attempt >= tries) throw error;
-      await sleep(600 * attempt);
+      await sleep(300 * attempt);
     }
   }
 }
@@ -111,6 +127,7 @@ export async function youtubeCaptions(videoId, probe) {
 export async function draftsForSong(song, { captions = true, lrclib = true, probe: wantProbe = true, only = null, alwaysCaptions = false } = {}) {
   const notes = [];
   const drafts = [];
+  let lrclibError = null;
   const videoId = youtubeId(song.youtube_url);
   const ytdlpAvailable = (wantProbe || captions) && videoId ? await hasYtDlp() : false;
   let lrclibPlausible = 0;
@@ -121,7 +138,7 @@ export async function draftsForSong(song, { captions = true, lrclib = true, prob
 
   if (lrclib && only !== 'captions') {
     let results = [];
-    try { results = await lrclibSearch(song); } catch (error) { notes.push(`LRCLIB search failed: ${error.message}`); }
+    try { results = await lrclibSearch(song); } catch (error) { lrclibError = error.message; notes.push(`LRCLIB search failed: ${error.message}`); }
     const plausible = rankLrclib(song, results, { duration: probe?.duration ?? undefined, videoTitle: probe?.title, requireSynced: false });
     lrclibPlausible = plausible.length;
     const ranked = plausible.filter(candidate => candidate.synced);
@@ -148,5 +165,5 @@ export async function draftsForSong(song, { captions = true, lrclib = true, prob
       drafts.push(draft);
     }
   }
-  return { drafts, notes, probe, videoId, lrclibPlausible, lrclibSynced };
+  return { drafts, notes, probe, videoId, lrclibPlausible, lrclibSynced, lrclibError };
 }

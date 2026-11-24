@@ -12,7 +12,7 @@ const opt = (name, fallback) => { const at = args.indexOf(name); return at >= 0 
 const mode = opt('--mode', 'popular');
 const limit = Number(opt('--limit', mode === 'all' ? 100000 : 200));
 const seed = Number(opt('--seed', 1));
-const concurrency = Number(opt('--concurrency', 4));
+const concurrency = Number(opt('--concurrency', 3));
 const captions = !args.includes('--no-captions');
 
 const db = readClient();
@@ -37,7 +37,9 @@ async function worker() {
     const song = songs[next++];
     let outcome;
     try {
-      const { drafts, notes, lrclibPlausible, lrclibSynced, videoId } = await draftsForSong(song, { captions, probe: false });
+      const { drafts, notes, lrclibPlausible, lrclibSynced, videoId, lrclibError } = await draftsForSong(song, { captions, probe: false });
+      // A failed lookup is not "no match": count it as an error so it can never inflate the miss rate.
+      if (lrclibError) throw new Error(lrclibError);
       const [best] = rankDrafts(drafts);
       const lrclib = rankDrafts(drafts.filter(d => d.source === 'lrclib'))[0];
       const cap = rankDrafts(drafts.filter(d => d.source === 'youtube_captions'))[0];
