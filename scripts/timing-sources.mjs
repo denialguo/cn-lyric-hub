@@ -41,20 +41,20 @@ async function getJson(url, tries = 3) {
   }
 }
 
-/** Search LRCLIB by every title × artist spelling of the song; de-duplicated by id. */
+/** Search LRCLIB: the Chinese title alone, then title + primary artist spellings; de-duplicated by id. */
 export async function lrclibSearch(song) {
-  const titles = [song.title_zh, song.title_en].filter(Boolean);
-  const artists = [song.artist_zh, song.artist_en].filter(Boolean).map(name => name.split(',')[0].trim());
+  const artist = name => String(name ?? '').split(',')[0].trim();
   const queries = new Set();
-  for (const title of titles) {
+  for (const title of [song.title_zh, song.title_en].filter(Boolean)) {
     queries.add(`track_name=${encodeURIComponent(title)}`);
-    for (const artist of artists) queries.add(`track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`);
+    for (const name of [artist(song.artist_en), artist(song.artist_zh)].filter(Boolean)) {
+      queries.add(`track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(name)}`);
+    }
   }
+  // Three requests at most per song, in parallel: enough recall, polite to a free service.
+  const lists = await Promise.all([...queries].slice(0, 3).map(query => getJson(`https://lrclib.net/api/search?${query}`)));
   const found = new Map();
-  for (const query of [...queries].slice(0, 5)) {
-    for (const hit of await getJson(`https://lrclib.net/api/search?${query}`)) found.set(hit.id, hit);
-    await sleep(150);
-  }
+  for (const hit of lists.flat()) found.set(hit.id, hit);
   return [...found.values()];
 }
 

@@ -76,7 +76,6 @@ export function formSimilarity(x, y) {
   return { sim, kind };
 }
 
-const combine = (a, b) => ({ raw: `${a.raw} ${b.raw}`, full: a.full + b.full, bare: a.bare + b.bare, pin: '', han: a.han || b.han });
 const gain = sim => 2 * sim - 1;
 
 async function withPinyin(forms) {

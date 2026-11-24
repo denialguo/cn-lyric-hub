@@ -1,4 +1,4 @@
-import { readString, writeString } from './storage';
+import { readJson, readString, writeJson, writeString } from './storage';
 import { parseCues, cuesToJson } from './timing';
 
 /**
@@ -26,3 +26,20 @@ export function loadCues(slug, lineCount) {
   return parseCues(readString(key(slug), '[]'), lineCount);
 }
 export const saveCues = (slug, cues) => { if (slug !== DEMO_SLUG) writeString(key(slug), cuesToJson(cues)); };
+
+// Review state for a generated draft: per-line confidence, the global offset and where it came
+// from. Cues themselves stay in the key above so the plain "Copy JSON" flow is unchanged.
+const metaKey = slug => `karaoke_timing_meta_${slug}`;
+
+export function loadReviewState(slug) {
+  const stored = readJson(metaKey(slug), {});
+  return {
+    meta: stored.meta && typeof stored.meta === 'object' ? stored.meta : {},
+    offsetMs: Number.isFinite(stored.offsetMs) ? stored.offsetMs : 0,
+    source: typeof stored.source === 'string' ? stored.source : 'manual',
+    sourceRef: typeof stored.sourceRef === 'string' ? stored.sourceRef : null,
+    confidence: Number.isFinite(stored.confidence) ? stored.confidence : null,
+  };
+}
+export const saveReviewState = (slug, state) => { if (slug !== DEMO_SLUG) writeJson(metaKey(slug), state); };
+export const hasLocalCues = (slug, lineCount) => slug !== DEMO_SLUG && loadCues(slug, lineCount).length > 0;

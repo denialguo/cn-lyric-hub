@@ -16,8 +16,12 @@ import { isAdmin } from '../lib/identity';
 import { readJson, writeJson } from '../lib/storage';
 import { youtubeId } from '../lib/youtube';
 import { dedupeAdjacentEnglish } from '../lib/multilingual';
-import { activeLine, stampLine, nudgeLine, nextUnstamped, cuesToJson, formatTime } from '../lib/timing';
-import { DEMO_SLUG, DEMO_SONG, DEMO_DURATION, loadCues, saveCues } from '../lib/timingData';
+import { activeLine, stampLine, nudgeLine, nextUnstamped, cuesToJson, formatTime, applyOffset, clampOffset, markManual, lineStatus, nextReviewLine, reviewCounts, parseDraft, draftToJson, buildTimingRow, rowToPlayback } from '../lib/timing';
+import { DEMO_SLUG, DEMO_SONG, DEMO_DURATION, loadCues, saveCues, loadReviewState, saveReviewState } from '../lib/timingData';
+import { songTiming, saveSongTiming } from '../lib/queries';
+
+const NO_REVIEW = { meta: {}, offsetMs: 0, source: 'manual', sourceRef: null, confidence: null };
+const STATUS_MARK = { ok: ['✓', 'text-emerald-400', 'matched'], uncertain: ['~', 'text-amber-400', 'uncertain'], none: ['?', 'text-slate-500', 'not stamped'] };
 
 const DEFAULT_PREFS = { hanzi: true, pinyin: true, english: true, align: 'left', layout: 'split', autoScroll: true };
 const noop = () => {};
@@ -57,6 +61,10 @@ export default function KaraokePage() {
   // Same key and shape SongPage uses, so Appearance choices carry over.
   const [fontSettings, setFontSettings] = useState(() => readJson('lyric_font_settings', { pinyin: 3, zh: 5, en: 3 }));
   const [cues, setCues] = useState([]);
+  const [review, setReview] = useState(NO_REVIEW);
+  const [origin, setOrigin] = useState(null);
+  const [reviewCursor, setReviewCursor] = useState(-1);
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [pointer, setPointer] = useState(0);
   const clockRef = useRef({ time: 0, playing: false, ready: false, seek: noop, toggle: noop });
@@ -83,16 +91,32 @@ export default function KaraokePage() {
   }, [slug]);
 
   const canonical = useMemo(() => (song?.lyrics_chinese || '').split('\n'), [song]);
-  useEffect(() => {
-    if (!song) return;
-    const loaded = loadCues(slug, canonical.length);
-    setCues(loaded);
-    setPointer(nextUnstamped(loaded, canonical, 0));
-  }, [song, slug, canonical]);
-
   const videoId = youtubeId(song?.youtube_url);
   const canEdit = isAdmin(user, profile) || import.meta.env.DEV;
   const canSync = slug === DEMO_SLUG || Boolean(videoId);
+
+  // Where timing comes from: reviewers resume their local draft, else see what the database has
+  // (drafts included); everyone else gets only a verified set for the song's current video.
+  useEffect(() => {
+    if (!song) return;
+    let cancelled = false;
+    const apply = (nextCues, nextReview, nextOrigin) => {
+      setCues(nextCues); setReview(nextReview); setOrigin(nextOrigin); setReviewCursor(-1);
+      setPointer(nextUnstamped(nextCues, canonical, 0));
+    };
+    if (slug === DEMO_SLUG) { apply(loadCues(slug, canonical.length), NO_REVIEW, 'demo'); return; }
+    const local = canEdit ? loadCues(slug, canonical.length) : [];
+    if (local.length) { apply(local, { ...NO_REVIEW, ...loadReviewState(slug) }, 'local'); return; }
+    apply([], NO_REVIEW, null);
+    if (!videoId) return;
+    songTiming(song.id, videoId, { verifiedOnly: !canEdit }).then(row => {
+      if (cancelled || !row) return;
+      const playback = rowToPlayback(row, canonical.length);
+      if (!playback.cues.length) return;
+      apply(playback.cues, { meta: {}, offsetMs: playback.offsetMs, source: row.source, sourceRef: row.source_ref, confidence: row.confidence }, row.verified ? 'verified' : 'database-draft');
+    });
+    return () => { cancelled = true; };
+  }, [song, slug, canonical, videoId, canEdit]);
 
   // Keep the latest clock in state without re-creating the player.
   const handleClock = useCallback(next => {
@@ -100,7 +124,8 @@ export default function KaraokePage() {
     setClockState(prev => (prev.time === next.time && prev.playing === next.playing && prev.ready === next.ready && prev.error === next.error ? prev : { time: next.time, playing: next.playing, ready: next.ready, error: next.error, seek: next.seek, toggle: next.toggle }));
   }, []);
   const clock = clockState;
-  const active = cues.length ? activeLine(cues, clock.time) : -1;
+  const playCues = useMemo(() => applyOffset(cues, review.offsetMs), [cues, review.offsetMs]);
+  const active = playCues.length ? activeLine(playCues, clock.time) : -1;
 
   // Follow the active line, unless the reader just scrolled by hand.
   useEffect(() => {
@@ -110,14 +135,29 @@ export default function KaraokePage() {
     row?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
   }, [active, prefs.autoScroll]);
 
-  const updateCues = next => { setCues(next); saveCues(slug, next); };
+  // Every edit is kept in this browser; nothing reaches the database until a reviewer verifies.
+  const commit = (nextCues, nextReview = review) => {
+    setCues(nextCues); setReview(nextReview);
+    saveCues(slug, nextCues); saveReviewState(slug, nextReview);
+    if (origin !== 'demo') setOrigin('local');
+  };
   const stamp = useCallback(() => {
     if (pointer < 0 || !clockRef.current.ready) return;
-    const next = stampLine(cues, pointer, clockRef.current.time);
-    updateCues(next);
+    // The stored time is un-offset, so the stamp lands exactly where the video is now.
+    const time = Math.max(0, clockRef.current.time - review.offsetMs / 1000);
+    const next = stampLine(cues, pointer, time);
+    commit(next, { ...review, meta: markManual(review.meta, pointer) });
     setPointer(nextUnstamped(next, canonical, pointer + 1));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cues, pointer, canonical, slug]);
+  }, [cues, pointer, canonical, slug, review]);
+  const nudge = (line, delta) => commit(nudgeLine(cues, line, delta), { ...review, meta: markManual(review.meta, line) });
+  const clearLine = line => {
+    const meta = { ...review.meta };
+    delete meta[line];
+    commit(cues.filter(cue => cue.line !== line), { ...review, meta });
+    setPointer(line);
+  };
+  const setOffset = ms => commit(cues, { ...review, offsetMs: clampOffset(ms) });
   useEffect(() => {
     if (!editing) return;
     const onKey = event => {
@@ -136,8 +176,50 @@ export default function KaraokePage() {
   };
   const clearCues = async () => {
     if (!await confirm('Clear all timing for this song in this browser?', { destructive: true, confirmLabel: 'Clear' })) return;
-    updateCues([]);
+    commit([], NO_REVIEW);
     setPointer(nextUnstamped([], canonical, 0));
+  };
+  const downloadDraft = () => {
+    const text = draftToJson({ songId: song.id, slug, videoId, cues, meta: review.meta, offsetMs: review.offsetMs, source: review.source, sourceRef: review.sourceRef, confidence: review.confidence });
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: `${slug}-timing.json` });
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  const loadDraft = async file => {
+    if (!file) return;
+    const parsed = parseDraft(await file.text(), canonical.length, { songId: song.id, videoId });
+    if (!parsed.ok) { toast.error(parsed.error); return; }
+    if (cues.length && !await confirm('Replace the timing in this browser with that draft?', { destructive: true, confirmLabel: 'Replace' })) return;
+    commit(parsed.cues, { meta: parsed.meta, offsetMs: parsed.offsetMs, source: parsed.source, sourceRef: parsed.sourceRef, confidence: parsed.confidence });
+    setOrigin('draft-file');
+    setReviewCursor(-1);
+    setPointer(nextReviewLine(parsed.cues, parsed.meta, canonical, -1));
+    parsed.warnings.forEach(message => toast.warning(message));
+    toast.success(`Loaded ${parsed.cues.length} cues`);
+  };
+  const nextToReview = () => {
+    const line = nextReviewLine(cues, review.meta, canonical, reviewCursor);
+    if (line < 0) { toast.success('Nothing left to review.'); return; }
+    setReviewCursor(line);
+    setPointer(line);
+    lastManualScroll.current = Date.now();
+    listRef.current?.querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const at = playCues.find(cue => cue.line === line)?.time;
+    if (at !== undefined) clockRef.current.seek(Math.max(0, at - 1.5)); // a beat of lead-in
+  };
+  const verify = async () => {
+    const counts = reviewCounts(cues, review.meta, canonical);
+    const row = buildTimingRow({ songId: song.id, videoId, cues, offsetMs: review.offsetMs, source: review.source, sourceRef: review.sourceRef, confidence: review.confidence, verified: true, lineCount: canonical.length });
+    if (!row) { toast.error('Nothing to save yet: stamp some lines against this song’s video first.'); return; }
+    const caveat = counts.uncertain || counts.none ? ` ${counts.uncertain} uncertain and ${counts.none} unstamped line(s) remain.` : '';
+    if (!await confirm(`Publish this timing so every listener gets karaoke for this video?${caveat}`, { confirmLabel: 'Verify and publish' })) return;
+    setSaving(true);
+    const { error } = await saveSongTiming(row);
+    setSaving(false);
+    if (error) { toast.error(error.message || 'Couldn’t save the timing.'); return; }
+    setOrigin('verified');
+    toast.success('Timing verified and published');
   };
 
   const adjustSize = delta => setFontSettings(prev => {
@@ -165,7 +247,7 @@ export default function KaraokePage() {
   const focus = prefs.layout === 'focus';
   const title = song.title_zh ? convert(song.title_zh) : song.title_en;
   const lineFont = { ...fontSettings, pinyin: prefs.pinyin && prefs.hanzi ? fontSettings.pinyin : -1 };
-  const syncLabel = !canSync ? 'This song has no video to sync with.' : cues.length ? '' : 'Not synced yet.';
+  const syncLabel = !canSync ? 'This song has no video to sync with.' : cues.length ? '' : canEdit ? 'Not synced yet.' : 'Synced lyrics for this video aren’t available yet.';
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 pb-16">
@@ -211,7 +293,12 @@ export default function KaraokePage() {
               </div>
             )}
             {editing && canEdit && canSync && (
-              <TimingTools clock={clock} pointerLine={pointer} lyricLines={canonical} cues={cues} onStamp={stamp} onCopy={copyJson} onClear={clearCues} />
+              <TimingTools
+                clock={clock} pointerLine={pointer} lyricLines={canonical} cues={cues} meta={review.meta}
+                offsetMs={review.offsetMs} onOffset={setOffset} origin={origin} saving={saving}
+                onStamp={stamp} onCopy={copyJson} onClear={clearCues} onLoadDraft={loadDraft}
+                onDownload={downloadDraft} onNextReview={nextToReview} onVerify={verify}
+              />
             )}
           </div>
 
@@ -228,7 +315,8 @@ export default function KaraokePage() {
               const line = zhLines[i] || '';
               const english = prefs.english ? enLines[i] || '' : '';
               if (!line.trim() && !english.trim()) return <div key={i} className="h-6" />;
-              const time = cues.find(cue => cue.line === i)?.time;
+              const time = playCues.find(cue => cue.line === i)?.time;
+              const [mark, markClass, markText] = STATUS_MARK[lineStatus(cues, review.meta, i)];
               return (
                 <div key={i} data-line={i} className={centered ? 'flex flex-col items-center' : undefined}>
                   <LyricLine
@@ -245,9 +333,11 @@ export default function KaraokePage() {
                   />
                   {editing && canEdit && line.trim() && (
                     <div className="flex flex-wrap items-center gap-1 px-4 pb-1 text-xs text-slate-400">
+                      <span role="img" aria-label={markText} title={markText} className={`w-4 text-center font-bold ${markClass}`}>{mark}</span>
                       <span className="tabular-nums w-14">{time !== undefined ? formatTime(time) : '—'}</span>
-                      <button type="button" disabled={time === undefined} onClick={() => updateCues(nudgeLine(cues, i, -0.1))} className="min-h-11 px-3 rounded-full border border-slate-700 hover:text-white disabled:opacity-30">−0.1</button>
-                      <button type="button" disabled={time === undefined} onClick={() => updateCues(nudgeLine(cues, i, 0.1))} className="min-h-11 px-3 rounded-full border border-slate-700 hover:text-white disabled:opacity-30">+0.1</button>
+                      <button type="button" disabled={time === undefined} onClick={() => nudge(i, -0.1)} className="min-h-11 px-3 rounded-full border border-slate-700 hover:text-white disabled:opacity-30">−0.1</button>
+                      <button type="button" disabled={time === undefined} onClick={() => nudge(i, 0.1)} className="min-h-11 px-3 rounded-full border border-slate-700 hover:text-white disabled:opacity-30">+0.1</button>
+                      <button type="button" disabled={time === undefined} onClick={() => clearLine(i)} className="min-h-11 px-3 rounded-full border border-slate-700 hover:text-red-400 disabled:opacity-30">Clear</button>
                       <button type="button" onClick={() => setPointer(i)} className={`min-h-11 px-3 rounded-full border ${pointer === i ? 'border-primary text-primary' : 'border-slate-700 hover:text-white'}`}>{pointer === i ? 'Next to stamp' : 'Stamp next'}</button>
                     </div>
                   )}

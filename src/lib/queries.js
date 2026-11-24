@@ -442,3 +442,26 @@ export async function randomSongSlug() {
   const { data } = await covered(supabase.from('songs').select('slug')).order('id').range(offset, offset);
   return data?.[0]?.slug ?? null;
 }
+
+/**
+ * The timing set for one recording of a song (karaoke). Public callers get only verified sets
+ * (RLS enforces it too); a reviewer passes `verifiedOnly: false` to also see drafts.
+ * Never throws: a missing table (migration not applied yet), a network error or no row all mean "no timing".
+ */
+export async function songTiming(songId, videoId, { verifiedOnly = true } = {}) {
+  if (songId == null || !videoId) return null;
+  let query = supabase.from('song_timings')
+    .select('cues, offset_ms, source, source_ref, confidence, verified').eq('song_id', songId).eq('youtube_video_id', videoId);
+  if (verifiedOnly) query = query.eq('verified', true);
+  const { data, error } = await query.maybeSingle();
+  if (error) { console.warn('songTiming unavailable:', error.code || error.message); return null; }
+  return data;
+}
+
+/** Save a reviewed timing set (admin only; RLS decides). Returns `{ error }` with a friendly `message`. */
+export async function saveSongTiming(row) {
+  const { error } = await supabase.from('song_timings').upsert(row, { onConflict: 'song_id,youtube_video_id' });
+  if (!error) return { error: null };
+  const missing = error.code === 'PGRST205' || error.code === '42P01' || /song_timings/.test(error.message || '') && /schema cache|does not exist/.test(error.message || '');
+  return { error: { ...error, message: missing ? 'The timing table isn’t set up yet (the song_timings migration hasn’t been applied).' : error.message } };
+}
