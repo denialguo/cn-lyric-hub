@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { withSite } from '../lib/pageMeta';
 import { Link } from 'react-router-dom';
@@ -6,7 +6,7 @@ import { Download, ArrowLeft, ExternalLink } from 'lucide-react';
 import KaraokePage from './KaraokePage';
 import { useToast } from '../context/ToastContext';
 import { readJson, writeJson } from '../lib/storage';
-import { validateVideoBatch, generateVideoReview, recordingDecision, approveLocalTiming, applyReviewDecision } from '../lib/videoReview';
+import { validateVideoBatch, prepareVideoReview, generateVideoReview, recordingDecision, approveLocalTiming, applyReviewDecision } from '../lib/videoReview';
 
 const button = 'inline-flex items-center justify-center gap-2 rounded-full border border-slate-600 px-4 min-h-11 text-sm hover:border-primary hover:text-primary disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary';
 const duration = value => Number.isFinite(value) ? `${Number(value.toFixed(2))}s` : 'Unknown';
@@ -17,12 +17,13 @@ export default function VideoReviewPage() {
   const [index, setIndex] = useState(0);
   const [candidateIndex, setCandidateIndex] = useState(0);
   const [decisions, setDecisions] = useState(() => readJson('karaoke_video_decisions', {}));
-  const [localReview, setLocalReview] = useState(null);
+  const [generatedReview, setGeneratedReview] = useState(null);
   const [generating, setGenerating] = useState(false);
-  const [timingOpen, setTimingOpen] = useState(false);
   const entry = batch?.songs[index];
   const candidate = entry?.candidates[candidateIndex];
   const decisionKey = candidate ? `${entry.song_id}@${candidate.video_id}@${entry.source_hash}` : '';
+  const preview = useMemo(() => entry && candidate ? prepareVideoReview(entry, candidate) : null, [entry, candidate]);
+  const localReview = generatedReview?.key === decisionKey ? generatedReview.review : preview;
   const decision = decisions[decisionKey];
   const accepted = Boolean(decision?.recording_reviewed_at);
   const update = value => {
@@ -31,15 +32,15 @@ export default function VideoReviewPage() {
   };
   const load = async file => {
     if (!file) return;
-    try { setBatch(validateVideoBatch(JSON.parse(await file.text()))); setIndex(0); setCandidateIndex(0); setTimingOpen(false); }
+    try { setBatch(validateVideoBatch(JSON.parse(await file.text()))); setIndex(0); setCandidateIndex(0); }
     catch (error) { toast.error(error.message); }
   };
-  const openTiming = async (accept = false) => {
+  const acceptRecording = async () => {
     setGenerating(true);
     try {
       const review = await generateVideoReview(entry, candidate);
-      if (accept) update(recordingDecision(entry, candidate));
-      setLocalReview(review); setTimingOpen(true);
+      update(recordingDecision(entry, candidate));
+      setGeneratedReview({ key: decisionKey, review });
     } catch (error) { toast.error(error.message); }
     finally { setGenerating(false); }
   };
@@ -51,34 +52,47 @@ export default function VideoReviewPage() {
     Object.assign(document.createElement('a'), { href: url, download: 'karaoke-review-decisions.json' }).click();
     URL.revokeObjectURL(url);
   };
-  const nextCandidate = () => { setCandidateIndex(value => (value + 1) % entry.candidates.length); setTimingOpen(false); };
+  const nextCandidate = () => { setCandidateIndex(value => (value + 1) % entry.candidates.length); };
   return (
     <main className="min-h-screen bg-slate-950 text-slate-200 px-4 py-8 sm:px-8 max-w-7xl mx-auto space-y-6">
       <Helmet><title>{withSite('Karaoke recording review')}</title><meta name="robots" content="noindex, nofollow" /></Helmet>
       <Link to="/admin" className="inline-flex gap-2 items-center min-h-11 text-slate-300"><ArrowLeft size={16} />Admin</Link>
       <div className="flex flex-wrap justify-between items-start gap-4">
         <div><h1 className="text-2xl font-bold text-white">Karaoke recording review</h1>
-          <p className="mt-2 text-slate-300 max-w-2xl">Check the recording, then its timing. Approvals stay in this browser; export prepares a payload for a separate publishing step.</p></div>
+          <p className="mt-2 text-slate-300 max-w-2xl">Play the video to preview synced lyrics. Accept the recording and approve its timing separately.</p></div>
         <button type="button" className={button} disabled={!batch} onClick={download}><Download size={16} />Export decisions</button>
       </div>
-      <div className="space-y-2"><label htmlFor="video-batch" className="block font-semibold">Load candidate batch</label>
+      <details open={!batch} className="space-y-2"><summary className="cursor-pointer min-h-11 text-sm text-slate-300">{batch ? `Batch loaded · ${batch.songs.length} songs · change file` : 'Load candidate batch'}</summary><label htmlFor="video-batch" className="block font-semibold">Load candidate batch</label>
         <p id="batch-help" className="text-sm text-slate-400">Choose a batch.json generated by scripts/find-song-videos.mjs.</p>
-        <input id="video-batch" disabled={generating} type="file" accept=".json,application/json" aria-describedby="batch-help" className="block max-w-full min-h-11 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-slate-800 file:text-white file:px-4 file:py-3" onChange={event => { load(event.target.files?.[0]); event.target.value = ''; }} /></div>
+        <input id="video-batch" disabled={generating} type="file" accept=".json,application/json" aria-describedby="batch-help" className="block max-w-full min-h-11 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-slate-800 file:text-white file:px-4 file:py-3" onChange={event => { load(event.target.files?.[0]); event.target.value = ''; }} /></details>
       {entry && <>
         <div className="flex flex-wrap gap-4 items-end border-t border-slate-800 pt-6">
           <div className="min-w-0 basis-full sm:basis-auto flex-1"><label htmlFor="review-song" className="block text-sm mb-2">Song · {index + 1} of {batch.songs.length}</label>
-            <select disabled={generating} id="review-song" value={index} onChange={event => { setIndex(Number(event.target.value)); setCandidateIndex(0); setTimingOpen(false); }} className="bg-slate-900 border border-slate-600 rounded-lg p-3 w-full text-base">
+            <select disabled={generating} id="review-song" value={index} onChange={event => { setIndex(Number(event.target.value)); setCandidateIndex(0); }} className="bg-slate-900 border border-slate-600 rounded-lg p-3 w-full text-base">
               {batch.songs.map((song, i) => <option key={song.song_id} value={i}>{song.title} — {song.artist} ({song.candidates.length} candidates)</option>)}
             </select></div>
-          <button type="button" className={button} disabled={generating || index === 0} onClick={() => { setIndex(index - 1); setCandidateIndex(0); setTimingOpen(false); }}>Previous song</button>
-          <button type="button" className={button} disabled={generating || index === batch.songs.length - 1} onClick={() => { setIndex(index + 1); setCandidateIndex(0); setTimingOpen(false); }}>Next song</button>
+          <button type="button" className={button} disabled={generating || index === 0} onClick={() => { setIndex(index - 1); setCandidateIndex(0); }}>Previous song</button>
+          <button type="button" className={button} disabled={generating || index === batch.songs.length - 1} onClick={() => { setIndex(index + 1); setCandidateIndex(0); }}>Next song</button>
         </div>
         {candidate ? <>
-          <section aria-label="Recording candidate" className="grid lg:grid-cols-2 gap-6 items-start">
-            <div className="aspect-video bg-black rounded-xl overflow-hidden"><iframe key={candidate.video_id} title={`${entry.title} — recording candidate`} src={`https://www.youtube-nocookie.com/embed/${candidate.video_id}`} allow="encrypted-media; fullscreen" allowFullScreen className="w-full h-full" /></div>
-            <div className="space-y-4 min-w-0">
-              <h2 className="text-xl font-semibold text-white break-words">{candidate.title}</h2>
-              <p className="text-slate-300 break-words">{candidate.channel} · {candidate.kind} · candidate {candidateIndex + 1}/{entry.candidates.length}</p>
+          <section aria-label="Recording candidate" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p role="status" className="text-sm text-slate-300">{decision?.rejected_at ? 'Candidate rejected locally.' : decision?.timing_reviewed_at ? 'Recording and timing approved locally. Export to prepare handoff.' : accepted ? 'Recording accepted. Timing still needs playback review.' : 'Preview the karaoke below. Recording not yet accepted.'}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={`${button} bg-slate-900 text-cyan-300 hover:bg-slate-800`} disabled={accepted || generating} onClick={acceptRecording}>{generating ? 'Generating timing…' : 'Accept video'}</button>
+                <button type="button" className={button} disabled={generating} onClick={() => update({ song_id: entry.song_id, video_id: candidate.video_id, rejected_at: new Date().toISOString() })}>Reject candidate</button>
+                <button type="button" className={button} disabled={generating || entry.candidates.length < 2} onClick={nextCandidate}>Try next candidate</button>
+              </div>
+            </div>
+            <KaraokePage key={decisionKey} localReview={localReview}
+              onLocalVerify={accepted ? row => update(approveLocalTiming(decision, row)) : undefined}
+              onLocalChange={() => { if (decision?.timing_reviewed_at) update({ ...decision, timing_reviewed_at: null, timing: null }); }} />
+          </section>
+          <details className="border-t border-slate-700 pt-4">
+            <summary className="cursor-pointer min-h-11 text-slate-300">Recording details · {candidate.channel} · {candidate.match.toUpperCase()} · duration {candidate.duration_delta > 0 ? '+' : ''}{duration(candidate.duration_delta)}</summary>
+            <div className="space-y-4 py-4 max-w-3xl">
+              <h2 className="text-lg font-semibold text-white break-words">{candidate.title}</h2>
+              <p className="text-slate-300">Candidate {candidateIndex + 1}/{entry.candidates.length}</p>
               <a href={`https://www.youtube.com/watch?v=${candidate.video_id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-primary min-h-11 underline underline-offset-4">Open on YouTube <ExternalLink size={14} /></a>
               <dl className="grid grid-cols-2 gap-x-5 gap-y-2 text-sm tabular-nums">
                 <dt>Video duration</dt><dd>{duration(candidate.duration)}</dd><dt>LRCLIB duration</dt><dd>{duration(entry.lrclib?.duration)}</dd>
@@ -89,20 +103,8 @@ export default function VideoReviewPage() {
               </dl>
               <ul className="list-disc pl-5 text-sm text-slate-300 space-y-1">{candidate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
               <ul className="list-disc pl-5 text-sm text-amber-200 space-y-1">{candidate.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
-              <p role="status" className="text-sm text-slate-300">{decision?.rejected_at ? 'Candidate rejected locally.' : decision?.timing_reviewed_at ? 'Recording and timing approved locally. Export to prepare handoff.' : accepted ? 'Recording accepted. Timing still needs playback review.' : 'Awaiting recording review.'}</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={`${button} bg-slate-900 text-cyan-300 hover:bg-slate-800`} disabled={accepted || generating} onClick={() => openTiming(true)}>{generating ? 'Generating timing…' : 'Accept video'}</button>
-                <button type="button" className={button} disabled={generating} onClick={() => { update({ song_id: entry.song_id, video_id: candidate.video_id, rejected_at: new Date().toISOString() }); setTimingOpen(false); }}>Reject candidate</button>
-                <button type="button" className={button} disabled={generating || entry.candidates.length < 2} onClick={nextCandidate}>Try next candidate</button>
-                <button type="button" className={button} disabled={!accepted || generating} onClick={() => timingOpen ? setTimingOpen(false) : openTiming()}>{timingOpen ? 'Close timing review' : 'Open timing review'}</button>
-              </div>
             </div>
-          </section>
-          {timingOpen && accepted && localReview && <section aria-label="Local timing review" className="border-t border-slate-700 pt-6">
-            <h2 className="text-xl font-semibold">Review timing against this recording</h2>
-            <p className="mt-2 text-sm text-amber-200">Watch the actual video and check every line, repeated chorus, intro and ending. Local approval never publishes.</p>
-            <KaraokePage key={`${decisionKey}@${decision.recording_reviewed_at}`} localReview={localReview} onLocalVerify={row => update(approveLocalTiming(decision, row))} onLocalChange={() => { if (decision.timing_reviewed_at) update({ ...decision, timing_reviewed_at: null, timing: null }); }} />
-          </section>}
+          </details>
         </> : <p className="text-slate-300">{entry.error ? `Discovery failed: ${entry.error}` : 'No safe recording found in this search.'}</p>}
       </>}
     </main>

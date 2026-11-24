@@ -16,7 +16,7 @@ const pill = 'inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full border
  */
 export default function TimingTools({
   clock, pointerLine, lyricLines, cues, meta = {}, offsetMs = 0, origin, saving = false,
-  onStamp, onCopy, onClear, onOffset, onLoadDraft, onDownload, onNextReview, onVerify, verifyLabel = 'Verify',
+  onStamp, onCopy, onClear, onOffset, onLoadDraft, onDownload, onNextReview, onVerify, verifyLabel = 'Verify', verifyDisabled = false,
 }) {
   const fileRef = useRef(null);
   const done = pointerLine < 0;
@@ -52,7 +52,7 @@ export default function TimingTools({
         <button type="button" onClick={onDownload} disabled={!cues.length} className={pill}><Download size={14} aria-hidden="true" /> Download</button>
         <button type="button" onClick={onCopy} disabled={!cues.length} className={pill}><Copy size={14} aria-hidden="true" /> Copy JSON</button>
         <button type="button" onClick={onClear} disabled={!cues.length} className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full border border-slate-700 text-sm text-slate-400 hover:border-red-500/50 hover:text-red-400 disabled:opacity-40"><Trash2 size={14} aria-hidden="true" /> Clear</button>
-        <button type="button" onClick={onVerify} disabled={!cues.length || saving} className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-emerald-600 text-white text-sm font-bold disabled:opacity-40"><BadgeCheck size={14} aria-hidden="true" /> {saving ? 'Saving…' : verifyLabel}</button>
+        <button type="button" onClick={onVerify} disabled={!cues.length || saving || verifyDisabled} className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-emerald-600 text-white text-sm font-bold disabled:opacity-40"><BadgeCheck size={14} aria-hidden="true" /> {saving ? 'Saving…' : verifyLabel}</button>
       </div>
     </section>
   );

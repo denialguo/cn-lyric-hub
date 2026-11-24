@@ -108,10 +108,9 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
     };
     if (localReview) {
       const stored = loadCues(localKey, canonical.length);
-      if (stored.length) { apply(stored, { ...NO_REVIEW, ...loadReviewState(localKey) }, 'local'); setEditing(true); return; }
+      if (stored.length) { apply(stored, { ...NO_REVIEW, ...loadReviewState(localKey) }, 'local'); return; }
       const parsed = parseDraft(JSON.stringify(localReview.draft), canonical.length, { songId: song.id, videoId });
       if (parsed.ok) apply(parsed.cues, { meta: parsed.meta, offsetMs: parsed.offsetMs, source: parsed.source, sourceRef: parsed.sourceRef, confidence: parsed.confidence }, 'draft-file');
-      setEditing(true);
       return;
     }
     if (slug === DEMO_SLUG) { apply(loadCues(slug, canonical.length), NO_REVIEW, 'demo'); return; }
@@ -224,6 +223,7 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
     const row = buildTimingRow({ songId: song.id, videoId, cues, offsetMs: review.offsetMs, source: review.source, sourceRef: review.sourceRef, confidence: review.confidence, verified: true, lineCount: canonical.length });
     if (!row) { toast.error('Nothing to save yet: stamp some lines against this song’s video first.'); return; }
     if (localReview) {
+      if (!onLocalVerify) { toast.warning('Accept the recording before approving timing.'); return; }
       if (!await confirm('Have you checked every line and the global offset against this video? This only prepares a local payload.', { confirmLabel: 'Approve timing locally' })) return;
       onLocalVerify?.({ ...row, verified: false });
       toast.success('Timing approval prepared locally');
@@ -267,19 +267,19 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
   const syncLabel = !canSync ? 'This song has no video to sync with.' : cues.length ? '' : canEdit ? 'Not synced yet.' : 'Synced lyrics for this video aren’t available yet.';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-200 pb-16">
+    <div className={`${localReview ? '' : 'min-h-screen pb-16'} bg-slate-950 text-slate-200`}>
       <Helmet>
         <title>{`${title} — Karaoke | CN Lyrics`}</title>
         <meta name="robots" content="noindex, follow" />
       </Helmet>
       {!focus && !localReview && <Navbar />}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div className={localReview ? 'w-full' : 'max-w-6xl mx-auto px-4 sm:px-6 pt-4'}>
+        {!localReview && <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="min-w-0">
             {slug !== DEMO_SLUG && !localReview && <Link to={`/song/${song.slug}`} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white min-h-11"><ArrowLeft size={14} aria-hidden="true" /> Back to song page</Link>}
             <h1 className="text-xl sm:text-2xl font-black text-white truncate">{title} <span className="text-sm font-medium text-slate-400">Karaoke {slug === DEMO_SLUG && '(demo)'}</span></h1>
           </div>
-        </div>
+        </div>}
 
         <div role="group" aria-label="Karaoke display" className="flex flex-wrap gap-2 mb-4">
           <button type="button" aria-pressed={prefs.hanzi} onClick={() => setPref('hanzi', !prefs.hanzi)} className={toggleClass(prefs.hanzi)}>Original</button>
@@ -314,7 +314,7 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
                 clock={clock} pointerLine={pointer} lyricLines={canonical} cues={cues} meta={review.meta}
                 offsetMs={review.offsetMs} onOffset={setOffset} origin={origin} saving={saving}
                 onStamp={stamp} onCopy={copyJson} onClear={clearCues} onLoadDraft={loadDraft}
-                onDownload={downloadDraft} onNextReview={nextToReview} onVerify={verify} verifyLabel={localReview ? 'Approve timing locally' : 'Verify'}
+                onDownload={downloadDraft} onNextReview={nextToReview} onVerify={verify} verifyLabel={localReview && !onLocalVerify ? 'Accept video to approve timing' : localReview ? 'Approve timing locally' : 'Verify'} verifyDisabled={Boolean(localReview && !onLocalVerify)}
               />
             )}
           </div>

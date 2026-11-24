@@ -13,6 +13,23 @@ test('local recording → timing review → export stays offline and separates a
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await server.close(); });
   const page = await browser.newPage();
+  // Exercise the real clock hook without depending on a playable external video.
+  await page.addInitScript(() => {
+    window.createdPlayers = 0;
+    window.YT = { PlayerState: { PLAYING: 1 }, Player: class {
+      constructor(slot, options) {
+        this.time = 2;
+        this.iframe = document.createElement('iframe');
+        this.iframe.title = 'Fixture video';
+        slot.replaceWith(this.iframe);
+        window.createdPlayers++;
+        queueMicrotask(() => options.events.onReady());
+      }
+      getCurrentTime() { return this.time; }
+      seekTo(time) { this.time = time; }
+      destroy() { this.iframe.remove(); }
+    } };
+  });
   const writes = [];
   await page.route('**/*', route => {
     const request = route.request();
@@ -29,13 +46,23 @@ test('local recording → timing review → export stays offline and separates a
   const entry = { song_id: 7, slug: song.slug, title: '静夜思', artist: 'Li Bai', song, source_hash: 'fixture', lrclib: { duration: 100 }, timing_source: { source_ref: '1', duration: 100, lines }, candidates };
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/admin/video-review`);
   await page.getByLabel('Load candidate batch', { exact: true }).setInputFiles({ name: 'batch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 1, songs: [entry] })) });
+  await page.getByLabel('Line 1: 床前明月光. Jump to this line', { exact: true }).waitFor();
+  assert.equal(await page.locator('iframe').count(), 1);
+  await page.waitForFunction(() => document.querySelector('[data-line="0"] [aria-current="true"]'));
+  await page.getByLabel('Line 2: 疑是地上霜. Jump to this line', { exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[data-line="1"] [aria-current="true"]'));
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Accept video to approve timing', exact: true }).isDisabled(), true);
   await page.getByRole('button', { name: 'Reject candidate', exact: true }).click();
   assert.match(await page.getByRole('status').innerText(), /rejected locally/);
   await page.getByRole('button', { name: 'Try next candidate', exact: true }).click();
-  assert.equal(await page.getByRole('button', { name: 'Open timing review', exact: true }).isDisabled(), true);
+  await page.getByLabel('Line 1: 床前明月光. Jump to this line', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Accept video to approve timing', exact: true }).isDisabled(), true);
   await page.getByRole('button', { name: 'Accept video', exact: true }).click();
   await page.getByRole('button', { name: 'Approve timing locally', exact: true }).waitFor();
   assert.match(await page.getByRole('status').first().innerText(), /Timing still needs/);
+  assert.equal(await page.evaluate(() => window.createdPlayers), 2, 'acceptance keeps the current player mounted');
   await page.getByRole('button', { name: 'Offset +0.1 seconds', exact: true }).click();
   await page.getByRole('button', { name: 'Approve timing locally', exact: true }).click();
   await page.getByText('Have you checked every line and the global offset against this video?', { exact: false }).waitFor();
