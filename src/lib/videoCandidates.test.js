@@ -117,3 +117,21 @@ test('accepting another recording clears earlier recording and timing approvals 
   assert.ok(next.unrelated.recording_reviewed_at);
   assert.ok(next.new.recording_reviewed_at);
 });
+
+test('corrected Hei Mian phrase gets a cue and keeps the reviewer offset on acceptance', async () => {
+  const original = { ...song, lyrics_chinese: '口裡說宽恕\n心里永远不' };
+  const draft = { ...candidate.timing_draft, offset_ms: -100 };
+  const video = { ...candidate, timing_draft: draft };
+  const corrected = { ...entry, song: original, original_source_hash: 'live-snapshot',
+    lyric_corrections: [{ line_index: 0, expected_original_line: '宽恕', corrected_original_line: '口裡說宽恕' }],
+    candidates: [video], timing_source: { source_ref: '1', duration: 270,
+      lines: [{ time: 45.99, text: '口裏說寬恕' }, { time: 48, text: '心裡永遠不' }] } };
+  const review = await generateVideoReview(corrected, video);
+  assert.equal(review.draft.cues.find(cue => cue.line === 0)?.time, 45.99);
+  assert.ok(!review.draft.unmatched.includes(0));
+  assert.equal(review.draft.offset_ms, -100);
+  const decision = recordingDecision(corrected, video);
+  assert.equal(decision.expected_source_hash, 'live-snapshot');
+  assert.deepEqual(decision.lyric_corrections, corrected.lyric_corrections);
+  assert.equal(decision.publishable, false);
+});

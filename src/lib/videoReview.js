@@ -1,5 +1,5 @@
 import { buildDraft } from './timingDraft.js';
-import { parseDraft } from './timing.js';
+import { parseDraft, clampOffset } from './timing.js';
 
 export function validateVideoBatch(batch) {
   if (batch?.version !== 1 || !Array.isArray(batch.songs) || !batch.songs.length || batch.songs.length > 100) throw new Error('Choose a video candidate batch (1–100 songs).');
@@ -26,6 +26,8 @@ export function prepareVideoReview(entry, candidate) {
 export function recordingDecision(entry, candidate) {
   prepareVideoReview(entry, candidate);
   return { song_id: entry.song_id, slug: entry.slug, source_hash: entry.source_hash,
+    expected_source_hash: entry.original_source_hash || entry.source_hash,
+    lyric_corrections: entry.lyric_corrections || [],
     expected_youtube_url: entry.song.youtube_url || '', proposed_youtube_url: `https://www.youtube.com/watch?v=${candidate.video_id}`,
     video_id: candidate.video_id, recording_reviewed_at: new Date().toISOString(), timing_reviewed_at: null,
     timing: null, publishable: false, requires_live_source_recheck: true };
@@ -44,6 +46,7 @@ export async function generateVideoReview(entry, candidate) {
   const draft = await buildDraft({ song: review.song, videoId: candidate.video_id, source: 'lrclib',
     sourceRef: source.source_ref, sourceLines: source.lines, duration: source.duration });
   if (draft.verdict === 'unusable') throw new Error('Selected recording has no usable timing draft.');
+  draft.offset_ms = clampOffset(candidate.timing_draft.offset_ms);
   draft.warnings.push(...candidate.warnings);
   return { ...review, draft };
 }
