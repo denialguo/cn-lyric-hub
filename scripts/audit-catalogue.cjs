@@ -14,6 +14,7 @@ const path = require('path');
 require('dotenv').config({ path: '.env.local', quiet: true });
 require('dotenv').config({ quiet: true });
 const { createClient } = require('@supabase/supabase-js');
+const { readAll: read } = require('./read-all.cjs');
 
 const url = process.env.VITE_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -22,23 +23,8 @@ if (!url || !key) {
   process.exit(1);
 }
 const db = createClient(url, key, { auth: { persistSession: false } });
-const PAGE = 1000;
+const readAll = (table, columns, order) => read(db, table, columns, order);
 const REPORT = path.join('reports', 'catalogue-audit.json');
-
-async function readAll(table, columns, order) {
-  const { count, error: countError } = await db.from(table).select('*', { count: 'exact', head: true });
-  if (countError) throw new Error(`${table}: count failed: ${countError.message}`);
-  const rows = [];
-  for (let from = 0; from < count; from += PAGE) {
-    let query = db.from(table).select(columns);
-    for (const column of order) query = query.order(column);
-    const { data, error } = await query.range(from, from + PAGE - 1);
-    if (error) throw new Error(`${table}: read failed at offset ${from}: ${error.message}`);
-    rows.push(...data);
-  }
-  if (rows.length !== count) throw new Error(`${table}: expected ${count} rows, read ${rows.length}. Catalogue changed mid-read; rerun.`);
-  return rows;
-}
 
 async function main() {
   const { auditCatalogue, summarize, formatSummary } = await import('../src/lib/catalogueAudit.js');

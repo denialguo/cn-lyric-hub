@@ -3,6 +3,8 @@
  * pages (Helmet) AND scripts/prerender.cjs, so the static HTML and the hydrated
  * head cannot drift into different templates.
  */
+import { repeatsOriginal } from './multilingual.js';
+
 export const SITE_NAME = 'CN Lyrics';
 export const withSite = title => `${title} | ${SITE_NAME}`;
 
@@ -40,7 +42,9 @@ export const songNames = song => ({
 export function songMeta(song) {
   const { title, artist } = songNames(song);
   const lines = (song.lyrics_chinese || '').split('\n');
-  const hasTranslation = (song.lyrics_english || '').split('\n').some(line => line.trim());
+  const originals = (song.lyrics_chinese || '').split('\n');
+  // Lines that merely repeat the original (songs sung in English) are not a translation.
+  const hasTranslation = (song.lyrics_english || '').split('\n').some((line, i) => line.trim() && !repeatsOriginal(originals[i], line));
   const firstLine = (lines.find(line => line.trim()) || '').trim();
   return {
     hasTranslation,

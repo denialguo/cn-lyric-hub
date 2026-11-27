@@ -14,6 +14,7 @@
     "prerender": "node scripts/prerender.cjs",
     "backup": "node scripts/backup.cjs",
     "audit:catalogue": "node scripts/audit-catalogue.cjs",
+    "backfill:pinyin": "node scripts/backfill-pinyin.cjs",
     "migrate:slugs": "node scripts/migrate-slugs.cjs",
     "redirects:sync": "node scripts/sync-slug-redirects.cjs",
     "redirects:check": "node scripts/sync-slug-redirects.cjs --check",

@@ -5,6 +5,7 @@
 import { sify } from 'chinese-conv';
 import { alignSyllables, isChinese } from '../utils/lyrics.js';
 import { detectLyricMetadata } from './lyricMetadata.js';
+import { repeatsOriginal } from './multilingual.js';
 
 export const LONG_LINE_CHARS = 150;
 // Corpus lyrics have no blank lines between sections, so a verse or chorus repeated back to back
@@ -84,7 +85,7 @@ export function auditLyrics({ chinese, pinyin, english }) {
   const flags = [];
   const counts = {
     chinese_lines: zh.length, pinyin_lines: py.length, english_lines: en.length,
-    pinyin_alignment_failures: 0, word_grouped_lines: 0,
+    pinyin_alignment_failures: 0, word_grouped_lines: 0, same_as_original_lines: 0,
   };
   const samples = { alignment_failure_lines: [] };
   const hasLyrics = zh.some(line => line.trim());
@@ -106,9 +107,16 @@ export function auditLyrics({ chinese, pinyin, english }) {
     pinyinStatus = counts.pinyin_alignment_failures ? 'alignment_failures' : 'ok';
   }
 
+  // Convention: a line sung in English is stored identically in both columns. Those repeats are
+  // valid, blank English lines are valid, and a different line count is only a review note.
+  const repeats = en.filter((line, i) => repeatsOriginal(zh[i], line)).length;
+  counts.same_as_original_lines = repeats;
+  const hasEnglish = en.some(line => line.trim());
+  const hasRealTranslation = en.some((line, i) => line.trim() && !repeatsOriginal(zh[i], line));
   let translationStatus;
-  if (!en.some(line => line.trim())) translationStatus = 'missing';
-  else translationStatus = en.length === zh.length ? 'ok' : 'line_mismatch';
+  if (!hasEnglish) translationStatus = 'missing';
+  else if (!hasRealTranslation) translationStatus = hanLines ? 'missing' : 'original_language'; // copies alone don't translate Chinese lines
+  else translationStatus = en.length === zh.length ? 'ok' : 'review';
 
   if (!hasLyrics) flags.push('missing_lyrics');
   if (pinyinStatus === 'missing') flags.push('missing_pinyin');
@@ -116,11 +124,13 @@ export function auditLyrics({ chinese, pinyin, english }) {
   if (pinyinStatus === 'alignment_failures') flags.push('pinyin_alignment_failure');
   if (counts.word_grouped_lines) flags.push('word_grouped_pinyin');
   if (translationStatus === 'missing') flags.push('missing_translation');
-  if (translationStatus === 'line_mismatch') flags.push('translation_line_mismatch');
+  if (translationStatus === 'review') flags.push('translation_line_count_differs');
 
   for (const flag of formattingFlags(chinese, { checkLongLines: true, checkDuplicates: true })) flags.push(`chinese_${flag}`);
   for (const flag of formattingFlags(pinyin)) flags.push(`pinyin_${flag}`);
-  for (const flag of formattingFlags(english, { checkLongLines: true })) flags.push(`english_${flag}`);
+  // The English column is parallel to the original and legitimately sparse (untranslated or
+  // English-sung lines), so blank-line layout there is never suspicious.
+  for (const flag of formattingFlags(english, { checkLongLines: true })) if (!/blank_lines$/.test(flag)) flags.push(`english_${flag}`);
 
   return { counts, samples, flags, health: { lyrics: hasLyrics, pinyin: pinyinStatus, translation: translationStatus } };
 }
@@ -207,7 +217,6 @@ const FORMATTING = /^(chinese|pinyin|english)_(carriage_return|mixed_newlines|le
 const CATEGORY = {
   missing_lyrics: 'lyrics', missing_title: 'title',
   missing_pinyin: 'pinyin', pinyin_line_count_mismatch: 'pinyin', pinyin_alignment_failure: 'pinyin', word_grouped_pinyin: 'pinyin',
-  translation_line_mismatch: 'translation_mismatch',
   missing_artist: 'artist', no_linked_artist: 'artist', artist_link_mismatch: 'artist',
   missing_cover: 'cover', missing_year: 'year',
   suspicious_lyric_source_metadata: 'source_metadata', possible_lyric_source_metadata: 'source_metadata',
@@ -218,7 +227,7 @@ export const isFormattingFlag = flag => FORMATTING.test(flag);
 /** 0..1: share of the eight completeness checks a song passes. Flags stay the source of truth. */
 function completeness({ health, flags }) {
   const checks = [
-    health.lyrics, health.pinyin === 'ok' || health.pinyin === 'not_applicable', health.translation === 'ok',
+    health.lyrics, health.pinyin === 'ok' || health.pinyin === 'not_applicable', health.translation === 'ok' || health.translation === 'original_language',
     health.cover, health.year, health.youtube, health.artist_link, !flags.some(isFormattingFlag),
   ];
   return Math.round((checks.filter(Boolean).length / checks.length) * 100) / 100;
@@ -250,7 +259,7 @@ export function auditCatalogue({ songs, artists = [], songArtists = [], lineTran
 
 const has = (record, ...flags) => flags.some(flag => record.flags.includes(flag));
 const badPinyin = record => record.problem_categories.includes('pinyin');
-const userMade = record => record.provenance.source === 'user' || Boolean(record.provenance.last_edited_by);
+export const userMade = record => record.provenance.source === 'user' || Boolean(record.provenance.last_edited_by);
 
 /** Totals and intersections. Every number is computed from per-song flags. */
 export function summarize(records) {
@@ -269,7 +278,7 @@ export function summarize(records) {
       failed_pinyin_lines: records.reduce((sum, r) => sum + r.counts.pinyin_alignment_failures, 0),
       songs_with_word_grouped_pinyin: count(r => has(r, 'word_grouped_pinyin')),
       missing_translation: count(r => has(r, 'missing_translation')),
-      translation_line_mismatch: count(r => has(r, 'translation_line_mismatch')),
+      translation_line_count_review: count(r => has(r, 'translation_line_count_differs')),
       missing_cover: count(r => has(r, 'missing_cover')),
       missing_year: count(r => has(r, 'missing_year')),
       missing_youtube: count(r => has(r, 'missing_youtube')),
@@ -296,7 +305,7 @@ export function summarize(records) {
     flag_counts: Object.fromEntries(Object.entries(flagCounts).sort(([a], [b]) => a.localeCompare(b))),
     completeness_score: Math.round(mean * 1000) / 10,
     definitions: {
-      problem_categories: 'lyrics, title, pinyin, formatting, translation_mismatch, artist, cover, year. Missing translation/YouTube/bio/credits are incompleteness, not problems.',
+      problem_categories: 'lyrics, title, pinyin, formatting, artist, cover, year. Missing translation/YouTube/bio/credits are incompleteness, and a translation line-count difference is only a review note. English lines identical to the original are valid multilingual lyrics.',
       bad_pinyin: 'missing pinyin, line-count mismatch, alignment failures or word-grouped pinyin.',
       only: 'the song has exactly that one problem category (incompleteness ignored).',
       has_user_contributions: 'line translations, line comments or song-level comments attached to the song. Likes are not counted.',
@@ -311,7 +320,7 @@ export function summarize(records) {
 const n = value => value.toLocaleString('en-US');
 export function formatSummary(summary) {
   const { totals: t, intersections: x } = summary;
-  const row = (label, value) => `${`${label}:`.padEnd(34)}${n(value).padStart(7)}`;
+  const row = (label, value) => `${`${label}:`.padEnd(42)}${n(value).padStart(7)}`;
   return [
     'Catalogue Health', '----------------',
     row('Songs audited', summary.songs_audited), '',
@@ -322,7 +331,7 @@ export function formatSummary(summary) {
     row('Failed pinyin lines', t.failed_pinyin_lines),
     row('  of which word-grouped (songs)', t.songs_with_word_grouped_pinyin), '',
     row('Missing English translation', t.missing_translation),
-    row('Translation line mismatch', t.translation_line_mismatch), '',
+    row('Translation line count differs (review)', t.translation_line_count_review), '',
     row('Missing cover', t.missing_cover),
     row('Missing year', t.missing_year),
     row('Missing YouTube URL', t.missing_youtube),
