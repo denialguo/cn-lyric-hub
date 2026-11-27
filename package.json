@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "node --test src/**/*.test.* scripts/*.test.*",
-    "test:browser": "node --test tests/seo.browser.test.mjs",
+    "test:browser": "node --test tests/*.browser.test.mjs",
     "verify:rls": "node scripts/verify-rls.cjs",
     "prerender": "node scripts/prerender.cjs",
     "backup": "node scripts/backup.cjs",

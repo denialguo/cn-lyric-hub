@@ -193,7 +193,8 @@ test('rendered public pages survive failed requests without hiding content or ad
             } else {
               const label = mode === 'fresh' ? '更新的歌曲' : song.title_zh;
               assert.ok(await page.getByRole('link', { name: `Read ${label}`, exact: true }).isVisible());
-              assert.match(await page.locator('body').innerText(), /1 Songs Available/);
+              // Artist hub header (Nov 21 redesign): "1 song · 1 / 1 translated".
+              assert.match(await page.locator('body').innerText(), /\b1 song\b/);
             }
             const robots = await page.locator('meta[name="robots"]').evaluateAll(nodes => nodes.map(node => node.content));
             assert.ok(robots.every(value => !/noindex/i.test(value)), robots.join(', '));
