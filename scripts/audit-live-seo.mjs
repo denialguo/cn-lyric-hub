@@ -244,7 +244,8 @@ async function main() {
   // marks it noindex once the query confirms nothing is there (checked in the browser tests).
   report.notFound = await pool(['/totally/bogus/path', '/songs/999', '/song', '/karaoke/demo', '/wp-login.php'], async p => {
     const r = await get(`${BASE}${p}`);
-    if (r.status !== 404) problem('expected-404', `${BASE}${p}`, r.status);
+    // Any 4xx is a real "not here" (Vercel's firewall answers some probes with 403); 200 would be a soft 404.
+    if (r.status < 400 || r.status >= 500) problem('expected-404', `${BASE}${p}`, r.status);
     return { path: p, status: r.status };
   });
   // Client-only routes and not-yet-prerendered pages reach the neutral app shell: 200, no
