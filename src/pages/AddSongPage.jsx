@@ -19,6 +19,8 @@ import { readJson, writeJson, removeKeys } from '../lib/storage';
 import { publishSong, isSlugTaken, publishNoteComments } from '../lib/queries';
 import { newSongSlug } from '../lib/slugs';
 import { EMPTY_FORM, parseSongJson, songToForm } from '../lib/songImport';
+import { serializeSubmissionArtists } from '../lib/submissionArtists';
+import { validateLyricSource } from '../lib/lyricMetadata';
 
 const AddSongPage = () => {
   const navigate = useNavigate();
@@ -114,6 +116,25 @@ const AddSongPage = () => {
 
     if (selectedArtists.length === 0) return toast.warning('Please add at least one artist.');
     if (!formData.title_zh.trim() && !formData.title_en.trim()) return toast.warning('Please add a song title.');
+    const sourceReview = validateLyricSource(formData.lyrics_chinese, {
+      title: formData.title_zh || formData.title_en,
+      artist: selectedArtists[0]?.name_en || selectedArtists[0]?.name_zh,
+    });
+    if (sourceReview.issues.some(issue => issue.confidence === 'high')) {
+      return toast.error('Lyric source contains credits or non-lyric metadata. Review lines: ' +
+        sourceReview.issues.filter(issue => issue.confidence === 'high')
+          .slice(0, 5).map(issue => issue.line_number).join(', '));
+    }
+    if (sourceReview.issues.length) {
+      const approved = await confirm(
+        'Possible title/credit header detected on lyric lines ' +
+        sourceReview.issues.slice(0, 5).map(issue => issue.line_number).join(', ') +
+        '. Are you certain these are performed lyrics?',
+        { confirmLabel: 'Confirmed lyrics' },
+      );
+      if (!approved) return;
+    }
+
 
     setLoading(true);
 
@@ -148,12 +169,13 @@ const AddSongPage = () => {
         // Only notes the admin flagged become (public) line comments; the rest are dropped.
         failedNotes = await publishNoteComments(noteCommentRows(saved.id, user.id, translatorNotes, shared.lyrics_chinese));
       } else {
+        const submission = { ...shared, artist_data: serializeSubmissionArtists(selectedArtists), status: 'pending' };
         // Sent only when present, so ordinary submissions never depend on the translator_notes migration.
         const notes = translatorNotes.length ? { translator_notes: notesForStorage(translatorNotes) } : {};
-        let { error } = await supabase.from('song_submissions').insert({ ...shared, ...notes, status: 'pending' });
+        let { error } = await supabase.from('song_submissions').insert({ ...submission, ...notes });
         if (error && notes.translator_notes && isMissingColumnError(error, 'translator_notes')) {
           // The migration isn't applied yet: still send the song, and say plainly that the notes weren't sent.
-          ({ error } = await supabase.from('song_submissions').insert({ ...shared, status: 'pending' }));
+          ({ error } = await supabase.from('song_submissions').insert(submission));
           droppedNotes = translatorNotes.length;
         }
         if (error) throw error;
