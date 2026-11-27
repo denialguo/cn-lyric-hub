@@ -52,7 +52,8 @@ const App = () => {
               <Route path="/login" element={<AuthPage />} />
               <Route path="/song/:slug" element={<SongPage />} />
               <Route path="/song/:slug/karaoke" element={<KaraokePage />} />
-              <Route path="/karaoke/demo" element={<KaraokePage />} />
+              {/* Development demo (bundled public-domain poem); not a public page. */}
+              {import.meta.env.DEV && <Route path="/karaoke/demo" element={<KaraokePage />} />}
               <Route path="/add" element={<AddSongPage />} />
               <Route path="/edit/:id" element={<EditSongPage />} />
               <Route path="/admin" element={<AdminDashboard />} />

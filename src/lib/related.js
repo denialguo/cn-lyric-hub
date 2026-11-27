@@ -13,6 +13,9 @@ export const RELATED_LIMIT = 6;
 export const artistNames = song => [...new Set([song.artist_en, song.artist_zh]
   .flatMap(value => (value || '').split(',')).map(name => name.trim()).filter(Boolean))];
 
+/** Artist pages are files named after the raw name, so a name that can't be a path segment has none. */
+export const hasArtistPage = name => Boolean(name) && !/[/\\:*?"<>|]/.test(name);
+
 /** The first credited artist, preferring English (matches how SongPage links artists). */
 export const primaryArtistName = song =>
   (song.artist_en || song.artist_zh || '').split(',')[0].trim();

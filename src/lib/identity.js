@@ -32,6 +32,9 @@ export function submitterName(user, profile) {
   );
 }
 
+/** The one fallback avatar (public/default-avatar.svg). The old .png never existed and 404'd. */
+export const DEFAULT_AVATAR = '/default-avatar.svg';
+
 /** Avatar for the signed-in viewer, falling back through OAuth metadata. */
 export const ownAvatarUrl = (user, profile) =>
-  profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture || '/default-avatar.png';
+  profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture || DEFAULT_AVATAR;

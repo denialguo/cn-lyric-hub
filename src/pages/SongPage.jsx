@@ -25,7 +25,7 @@ import { loadCues } from '../lib/timingData';
 import { recordView } from '../lib/recentlyViewed';
 import { isAdmin } from '../lib/identity';
 import { readJson, writeJson, readString, writeString } from '../lib/storage';
-import { isConfirmedMissing, readPrerenderedPage } from '../lib/seo';
+import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
 import { repeatsOriginal, dedupeAdjacentEnglish } from '../lib/multilingual';
 
@@ -383,21 +383,7 @@ const SongPage = () => {
           datePublished: song.year ? String(song.year) : undefined,
           composer: primaryArtist !== 'Unknown' ? { '@type': 'MusicGroup', name: primaryArtist } : undefined,
         })}</script>
-        <script type="application/ld+json">{JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'BreadcrumbList',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, name: 'Home', item: `${site.origin}/` },
-            ...(primaryArtist !== 'Unknown' ? [{
-              '@type': 'ListItem', position: 2, name: primaryArtist,
-              item: `${site.origin}/artist/${encodeURIComponent(primaryArtist)}`,
-            }] : []),
-            {
-              '@type': 'ListItem', position: primaryArtist !== 'Unknown' ? 3 : 2, name: displayTitle,
-              item: `${site.origin}/song/${song.slug}`,
-            },
-          ],
-        })}</script>
+        <script type="application/ld+json">{JSON.stringify(songBreadcrumbs(song, site.origin))}</script>
       </Helmet>
 
       <Navbar />
@@ -611,7 +597,7 @@ const SongPage = () => {
            {song.bio && (
              <div className="mt-16 pt-10 border-t border-slate-800/50">
                <h3 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> About This Song</h3>
-               <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap">{song.bio}</div>
+               <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{song.bio}</div>
              </div>
            )}
 
@@ -619,7 +605,7 @@ const SongPage = () => {
            {song.credits && (
              <div className="mt-10 pt-10 border-t border-slate-800/50">
                <h3 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> Credits</h3>
-               <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap">{song.credits}</div>
+               <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{song.credits}</div>
              </div>
            )}
 

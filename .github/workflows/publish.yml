@@ -1,0 +1,31 @@
+name: Publish catalogue changes
+# Production HTML and the sitemap are a build-time snapshot of the database. Every two hours,
+# rebuild if songs changed since the live build and edits have been quiet for 20 minutes, so
+# a burst of approvals becomes one deployment (max 12/day, well inside Vercel limits).
+on:
+  schedule:
+    - cron: '41 */2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-catalogue
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node scripts/publish-check.cjs --trigger
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Create in Vercel: Project Settings > Git > Deploy Hooks (branch: main), then
+          # gh secret set VERCEL_DEPLOY_HOOK_URL. Without it the job only reports staleness.
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}

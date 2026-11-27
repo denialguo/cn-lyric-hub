@@ -7,6 +7,8 @@ Disallow: /add
 Disallow: /edit/
 Disallow: /login
 Disallow: /profile
+# SPA fallback target (vercel.json rewrites); never a page in its own right.
+Disallow: /app-shell
 
 # Public profiles carry a noindex via Helmet, but Helmet only runs after JS. These
 # routes are not prerendered, so a crawler that skips JS would otherwise see the

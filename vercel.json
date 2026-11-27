@@ -8055,8 +8055,12 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/(song|artist|user|edit|admin)/(.+)",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/(login|add|profile|admin)",
+      "destination": "/app-shell"
     }
   ],
   "headers": [

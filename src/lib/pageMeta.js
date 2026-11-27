@@ -39,20 +39,24 @@ export const songNames = song => ({
   artist: song.artist_en || song.artist_zh || 'Unknown',
 });
 
+/** The one translation test: lines that merely repeat the original (sung in English) don't count. */
+export function hasTranslation(song) {
+  const originals = (song.lyrics_chinese || '').split('\n');
+  return (song.lyrics_english || '').split('\n').some((line, i) => line.trim() && !repeatsOriginal(originals[i], line));
+}
+
 export function songMeta(song) {
   const { title, artist } = songNames(song);
   const lines = (song.lyrics_chinese || '').split('\n');
-  const originals = (song.lyrics_chinese || '').split('\n');
-  // Lines that merely repeat the original (songs sung in English) are not a translation.
-  const hasTranslation = (song.lyrics_english || '').split('\n').some((line, i) => line.trim() && !repeatsOriginal(originals[i], line));
+  const translated = hasTranslation(song);
   const firstLine = (lines.find(line => line.trim()) || '').trim();
   return {
-    hasTranslation,
-    title: hasTranslation
+    hasTranslation: translated,
+    title: translated
       ? `${title} Lyrics, Pinyin & Translation — ${artist} | ${SITE_NAME}`
       : `${title} Lyrics & Pinyin — ${artist} | ${SITE_NAME}`,
     description: `${title} by ${artist} — Chinese lyrics with character-by-character pinyin` +
-      (hasTranslation ? ' and English translation' : '') +
+      (translated ? ' and English translation' : '') +
       (song.year ? `. Released ${song.year}` : '') +
       (firstLine ? `. Opens with "${firstLine}".` : '.'),
   };

@@ -39,6 +39,9 @@ const song = {
   artist_en: artist, artist_zh: '', cover_url: '', tags: [],
   lyrics_chinese: '音乐在这里', lyrics_pinyin: 'yīn yuè zài zhè lǐ', lyrics_english: 'Music is here',
   created_at: '2026-01-01T00:00:00Z',
+  // Unbroken source URLs used to force horizontal scrolling on phones.
+  bio: 'Source: https://example.test/' + 'reference'.repeat(80),
+  credits: 'Reference: https://example.test/' + 'credits'.repeat(80),
 };
 
 test('rendered public pages survive failed requests without hiding content or adding noindex', { timeout: 120_000 }, async t => {
@@ -207,6 +210,16 @@ test('rendered public pages survive failed requests without hiding content or ad
               assert.equal(hydrated.ogTitle, hydrated.title);
               assert.doesNotMatch(await page.locator('head').innerHTML(), /CN Lyric Hub/);
             }
+          }
+          if (type === 'song' && mode === 'abort') {
+            await page.setViewportSize({ width: 390, height: 844 });
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long source URLs must wrap on mobile after React mounts');
+            const staticContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+            try {
+              const staticPage = await staticContext.newPage();
+              await staticPage.goto(origin + route);
+              assert.ok(await staticPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long source URLs must wrap in the initial HTML');
+            } finally { await staticContext.close(); }
           }
           assert.ok(requests > 0, 'The rendered app must actually attempt its API request');
           assert.deepEqual(errors, []);

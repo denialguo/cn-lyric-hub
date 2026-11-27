@@ -196,3 +196,23 @@ test('artist pages link popular, translated and collaborating artists, and repor
   // Small artists get the plain list only.
   assert.doesNotMatch(artistPage(template, 'Solo', songs.slice(0, 2)), /Popular|Collaborations/);
 });
+
+test('collaboration breadcrumbs point at a generated individual artist hub, not the combined credit', () => {
+  const song = { slug: 'the-weeknd-hong-kong', title_zh: 'Hong Kong', artist_en: 'The Weeknd, Faye Wong', lyrics_chinese: 'Test' };
+  const blocks = [...songPage(template, song).matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1]));
+  const crumbs = blocks.find(block => block['@type'] === 'BreadcrumbList').itemListElement;
+  assert.deepEqual(crumbs[1], { '@type': 'ListItem', position: 2, name: 'The Weeknd', item: 'https://cnlyrics.app/artist/The%20Weeknd' });
+  assert.equal(crumbs[2].position, 3);
+});
+
+test('English-sung lines are not prerendered twice and do not count as a translation', () => {
+  const html = songPage(template, { slug: 'en', title_zh: 'Hong Kong', artist_en: 'The Weeknd',
+    lyrics_chinese: "I'm posted in Hong Kong\n那次季候風", lyrics_pinyin: '\nnà cì jì hòu fēng', lyrics_english: "I'm posted in Hong Kong\n" });
+  assert.equal(html.split('posted in Hong Kong</p>').length - 1, 1);
+  assert.doesNotMatch(html.match(/<title>[^<]*<\/title>/)[0], /Translation/);
+});
+
+test('the fallback avatar every comment and profile uses is a real public asset', () => {
+  const { DEFAULT_AVATAR } = require('../src/lib/identity.js');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', DEFAULT_AVATAR)), `${DEFAULT_AVATAR} is missing from public/`);
+});

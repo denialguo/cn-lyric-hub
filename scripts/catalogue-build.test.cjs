@@ -10,14 +10,16 @@ const { checkSeoOrigin } = require('./check-seo-origin.cjs');
 
 test('build scripts write flat catalogue files and sitemap URLs without invented lastmod', async t => {
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'catalogue-build-'));
+  // lastmod comes from content revisions (else created_at); updated_at alone never sets it.
   const songs = Array.from({ length: 1001 }, (_, id) => ({
     id, slug: `song-${id}`, title_zh: `歌曲 ${id}`, artist_en: 'Test Artist',
-    updated_at: id === 0 ? '2026-01-01T00:00:00Z' : null,
+    updated_at: id === 1 ? '2026-02-02T00:00:00Z' : null,
   }));
+  const revisions = [{ song_id: 0, revised_at: '2025-12-01T00:00:00Z' }, { song_id: 0, revised_at: '2026-01-01T00:00:00Z' }];
   const server = http.createServer((req, res) => {
     const [from, to] = (req.headers.range || '0-999').split('-').map(Number);
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(songs.slice(from, to + 1)));
+    res.end(JSON.stringify((req.url.includes('/song_revisions') ? revisions : songs).slice(from, to + 1)));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {

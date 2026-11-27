@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { isRealAccount, ownAvatarUrl } from '../lib/identity';
+import { isRealAccount, ownAvatarUrl, DEFAULT_AVATAR } from '../lib/identity';
 import { Send, MessageSquare } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ThreadedComments from './ThreadedComments';
@@ -101,7 +101,7 @@ const CommentsSection = ({ songId }) => {
       </h3>
       <form onSubmit={handleSubmit} className="mb-8 flex gap-4">
         <div className="w-10 h-10 bg-slate-800 flex-shrink-0 overflow-hidden border border-slate-700 rounded-full">
-          <img src={canComment ? myAvatar : '/default-avatar.png'} alt="" className="w-full h-full object-cover" />
+          <img src={canComment ? myAvatar : DEFAULT_AVATAR} alt="" className="w-full h-full object-cover" />
         </div>
         <div className="flex-1 relative">
           <textarea value={newComment} onChange={event => setNewComment(event.target.value)}

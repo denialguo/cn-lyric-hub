@@ -1,3 +1,5 @@
+import { artistNames, hasArtistPage } from './related.js';
+
 export const CATALOGUE_PAGE_SIZE = 100;
 export const songDirectoryPath = page => page === 1 ? '/songs' : `/songs/${page}`;
 
@@ -10,12 +12,7 @@ export function buildCatalogue(rows) {
   }));
   const counts = new Map();
   for (const song of rows.filter(song => song.slug)) {
-    const names = new Set([song.artist_en, song.artist_zh].flatMap(value =>
-      (value || '').split(',').map(name => name.trim()).filter(Boolean)));
-    for (const name of names) {
-      if (/[/\\:*?"<>|]/.test(name)) continue;
-      counts.set(name, (counts.get(name) || 0) + 1);
-    }
+    for (const name of artistNames(song).filter(hasArtistPage)) counts.set(name, (counts.get(name) || 0) + 1);
   }
   const artists = [...counts].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([name, count]) => ({
     href: `/artist/${encodeURIComponent(name)}`, label: name,

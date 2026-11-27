@@ -9,37 +9,34 @@ const { origin: DOMAIN } = require('../src/lib/site.json');
 const url = process.env.VITE_SUPABASE_URL;
 const key = process.env.VITE_SUPABASE_ANON_KEY;
 
-if (!url || !key) {
-  console.warn('⚠️  Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY — skipping sitemap generation.');
-  console.warn('   Add these to your Vercel Environment Variables if building on Vercel.');
-  // Write a basic sitemap with just the homepage so the build doesn't fail
-  fs.writeFileSync('./public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${DOMAIN}/</loc><priority>1.0</priority></url>
-</urlset>`);
-  process.exit(0);
-}
-
-
-// Timeout so the build never hangs
-const timeout = setTimeout(() => {
-  console.error('❌ Sitemap generation timed out after 120s');
-  process.exit(1);
-}, 120000);
-
-// Supabase caps each request at 1000 rows — page through with .range() to get the whole catalog
-async function fetchAllSongs() {
+// Supabase caps each request at 1000 rows — page through with Range to get every row
+async function fetchAll(path) {
   const PAGE = 1000;
   let all = [];
   for (let from = 0; ; from += PAGE) {
-    const data = await fetchRows(
-      `${url}/rest/v1/songs?select=slug,updated_at,artist_en,artist_zh&order=id.asc`,
-      { apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + PAGE - 1}` }
-    );
+    const data = await fetchRows(`${url}/rest/v1/${path}`, { apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + PAGE - 1}` });
     all = all.concat(data || []);
     if (!data || data.length < PAGE) break;
   }
   return all;
+}
+
+/**
+ * lastmod = the song's last CONTENT change. song_revisions is written by the songs_snapshot
+ * trigger for content columns only, so cover/year backfills (which bump updated_at) don't
+ * mark a page modified. A song never edited since it was added uses created_at.
+ */
+function contentLastmod(song, latestRevisionAt) {
+  const times = [song.created_at, latestRevisionAt].map(t => Date.parse(t || '')).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)).toISOString() : undefined;
+}
+
+function latestRevisionBySong(revisions) {
+  const latest = new Map();
+  for (const { song_id, revised_at } of revisions) {
+    if (!latest.has(song_id) || Date.parse(revised_at) > Date.parse(latest.get(song_id))) latest.set(song_id, revised_at);
+  }
+  return latest;
 }
 
 function xmlEscape(s) {
@@ -53,27 +50,39 @@ function urlTag(loc, { lastmod, changefreq, priority } = {}) {
 }
 
 async function generateSitemap() {
+  if (!url || !key) {
+    console.warn('⚠️  Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY — skipping sitemap generation.');
+    console.warn('   Add these to your Vercel Environment Variables if building on Vercel.');
+    // Write a basic sitemap with just the homepage; prerender then fails a production build.
+    fs.writeFileSync('./public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${DOMAIN}/</loc><priority>1.0</priority></url>
+</urlset>`);
+    return;
+  }
+  // Timeout so the build never hangs
+  const timeout = setTimeout(() => {
+    console.error('❌ Sitemap generation timed out after 120s');
+    process.exit(1);
+  }, 120000);
+
   console.log('Fetching songs...');
-  let songs;
+  let songs, revisions;
   try {
-    songs = await fetchAllSongs();
+    [songs, revisions] = await Promise.all([
+      fetchAll('songs?select=id,slug,created_at,artist_en,artist_zh&order=id.asc'),
+      fetchAll('song_revisions?select=song_id,revised_at&order=id.asc'),
+    ]);
   } catch (err) {
     console.error('Error fetching songs:', err.message);
     clearTimeout(timeout);
     process.exit(1);
   }
+  const latest = latestRevisionBySong(revisions);
 
-  // Distinct artist set (names live in comma-joined en/zh columns)
-  const artists = new Set();
-  for (const song of songs) {
-    for (const col of [song.artist_en, song.artist_zh]) {
-      if (!col) continue;
-      for (const name of col.split(',')) {
-        const trimmed = name.trim();
-        if (trimmed) artists.add(trimmed);
-      }
-    }
-  }
+  // Exactly the artist pages prerender writes: individual names, path-safe only.
+  const { artistNames, hasArtistPage } = require('../src/lib/related.js');
+  const artists = new Set(songs.filter(song => song.slug).flatMap(artistNames).filter(hasArtistPage));
 
   const { CATALOGUE_PAGE_SIZE, songDirectoryPath } = await import('../src/lib/catalogue.js');
   const publicSongs = songs.filter(song => song.slug);
@@ -91,7 +100,7 @@ async function generateSitemap() {
   ];
 
   const songUrls = publicSongs.map(song => urlTag(`${DOMAIN}/song/${song.slug}`, {
-    lastmod: song.updated_at && !Number.isNaN(Date.parse(song.updated_at)) ? new Date(song.updated_at).toISOString() : undefined,
+    lastmod: contentLastmod(song, latest.get(song.id)),
     changefreq: 'weekly',
     priority: '0.8',
   }));
@@ -111,4 +120,6 @@ async function generateSitemap() {
   clearTimeout(timeout);
 }
 
-generateSitemap();
+module.exports = { contentLastmod, latestRevisionBySong };
+
+if (require.main === module) generateSitemap();

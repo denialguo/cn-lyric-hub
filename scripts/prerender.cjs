@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { fetchRows } = require('./build-fetch.cjs');
+const { readContentVersion } = require('./content-version.cjs');
 require('dotenv').config({ path: '.env.local' });
 require('dotenv').config();
 
@@ -31,8 +32,13 @@ const meta = require('../src/lib/pageMeta.js');
 const { repeatsOriginal } = require('../src/lib/multilingual.js');
 const { pickTrending, resolveCurated } = require('../src/lib/trending.js');
 const { rankPopular, collaborators } = require('../src/lib/artistHub.js');
-const { moreByArtist, relatedSongs, primaryArtistName, artistNames } = require('../src/lib/related.js');
+const { moreByArtist, relatedSongs, primaryArtistName, artistNames, hasArtistPage } = require('../src/lib/related.js');
+const { songBreadcrumbs } = require('../src/lib/seo.js');
 const DIST = './dist';
+// SPA fallback target: vercel.json rewrites app routes without a static file here. cleanUrls
+// serves dist/app-shell.html as "/app-shell" (a rewrite to "*.html" 404s), and it must not be
+// index.html, which becomes the prerendered homepage with canonical "/".
+const APP_SHELL = 'app-shell';
 
 const url = process.env.VITE_SUPABASE_URL;
 const key = process.env.VITE_SUPABASE_ANON_KEY;
@@ -154,25 +160,23 @@ function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
     `<p class="text-2xl text-primary mb-8">${esc(artist)}</p>` +
     (song.year ? `<p class="text-sm text-slate-500 mb-6">Released ${esc(song.year)}</p>` : '') +
     `<div class="space-y-4">${lines.join('')}</div>` +
-    (song.bio ? `<section class="mt-16"><h2 class="text-xl font-bold mb-4">About This Song</h2><p class="text-slate-300 whitespace-pre-wrap">${esc(song.bio)}</p></section>` : '') +
-    (song.credits ? `<section class="mt-10"><h2 class="text-xl font-bold mb-4">Credits</h2><p class="text-slate-300 whitespace-pre-wrap">${esc(song.credits)}</p></section>` : '') +
+    // overflow-wrap: long source URLs in bios/credits otherwise force horizontal scroll on mobile.
+    (song.bio ? `<section class="mt-16"><h2 class="text-xl font-bold mb-4">About This Song</h2><p class="text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">${esc(song.bio)}</p></section>` : '') +
+    (song.credits ? `<section class="mt-10"><h2 class="text-xl font-bold mb-4">Credits</h2><p class="text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">${esc(song.credits)}</p></section>` : '') +
     relatedSection(`More by ${primaryArtistName(song)}`, related.more) +
     relatedSection('Related songs', related.related) +
     `</main></div>`
   );
 }
 
-const hasTranslation = song => {
-  const originals = (song.lyrics_chinese || '').split('\n');
-  return (song.lyrics_english || '').split('\n').some((line, i) => line.trim() && !repeatsOriginal(originals[i], line));
-};
+const { hasTranslation } = meta;
 
 function songPage(template, song, related) {
   const chineseLines = (song.lyrics_chinese || '').split('\n');
   const pinyinLines = (song.lyrics_pinyin || '').split('\n');
   const englishLines = (song.lyrics_english || '').split('\n');
 
-  const { title: displayTitle, artist } = meta.songNames(song);
+  const { artist } = meta.songNames(song);
   const canonical = `${DOMAIN}/song/${song.slug}`;
   // Unique, non-boilerplate description — this is what stops Google collapsing
   // the whole catalogue into one page.
@@ -196,17 +200,7 @@ function songPage(template, song, related) {
         datePublished: song.year ? String(song.year) : undefined,
         composer: artist !== 'Unknown' ? { '@type': 'MusicGroup', name: artist } : undefined,
       },
-      {
-        '@context': 'https://schema.org',
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: `${DOMAIN}/` },
-          ...(artist !== 'Unknown'
-            ? [{ '@type': 'ListItem', position: 2, name: artist, item: `${DOMAIN}/artist/${encodeURIComponent(artist)}` }]
-            : []),
-          { '@type': 'ListItem', position: artist !== 'Unknown' ? 3 : 2, name: displayTitle, item: canonical },
-        ],
-      },
+      songBreadcrumbs(song, DOMAIN),
     ],
     body: songBody(song, chineseLines, pinyinLines, englishLines, related),
     pageData: { type: 'song', key: song.slug, data: song },
@@ -369,7 +363,11 @@ async function main() {
     process.exit(1);
   }
   const template = fs.readFileSync(TEMPLATE_PATH, 'utf8');
+  writePage(APP_SHELL, template); // untouched Vite shell, before index.html becomes the homepage
   const staticCount = prerenderStaticRoutes(template);
+  // Fingerprint read BEFORE the songs: an edit landing mid-build then looks newer than this
+  // build, so publish-check rebuilds instead of believing the snapshot is current.
+  const version = await readContentVersion(url, key);
   const songs = await fetchAll(
     'id,slug,title_zh,title_en,artist_en,artist_zh,lyrics_chinese,lyrics_pinyin,lyrics_english,cover_url,year,bio,credits,source,youtube_url,tags,created_at,user_id,submitted_by,last_edited_by'
   );
@@ -418,7 +416,7 @@ async function main() {
     // "/artist/%E5%91%A8%E6%9D%B0%E4%BC%A6" looks for "artist/周杰伦.html".
     // Skip names carrying characters that can't be a path segment — a mangled
     // filename wouldn't match its URL anyway.
-    if (/[/\\:*?"<>|]/.test(name)) continue;
+    if (!hasArtistPage(name)) continue;
     writePage(path.join('artist', name), artistPage(template, name, artistSongs, hubFor(name, artistSongs)));
     artistCount++;
   }
@@ -426,11 +424,12 @@ async function main() {
   const { pages, catalogue } = await cataloguePages(template, songs);
   for (const [route, html] of pages) writePage(route, html);
   fs.writeFileSync(path.join(DIST, 'catalogue.json'), jsonLd(catalogue));
+  fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version }));
 
   console.log(`✅ Prerendered ${done} songs + ${artistCount} artists + ${staticCount} static pages + ${pages.size} catalogue/home pages`);
 }
 
-module.exports = { songPage, artistPage, cataloguePages };
+module.exports = { songPage, artistPage, cataloguePages, APP_SHELL };
 
 if (require.main === module) {
   if (!url || !key) {

@@ -9,7 +9,7 @@ import { useToast } from '../context/ToastContext';
 import { ThumbsUp, MessageSquare, Globe, X, Send, Loader2, Trash2, RotateCcw, Copy, Flag, Heart } from 'lucide-react';
 import ThreadedComments from './ThreadedComments';
 import { nestComments, retainDeletedParents } from '../lib/commentThreads';
-import { isRealAccount } from '../lib/identity';
+import { isRealAccount, DEFAULT_AVATAR } from '../lib/identity';
 import { readJson, writeJson } from '../lib/storage';
 
 const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyinContent, defaultTranslation, onClose, onSelectTranslation, selectedTranslation }) => {
@@ -512,7 +512,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
                             
                             <div className="flex justify-between items-center mb-3">
                                 <div className="flex items-center gap-2">
-                                    <img alt="" src={t.profiles?.avatar_url || '/default-avatar.png'} className="w-6 h-6 rounded-full object-cover" />
+                                    <img alt="" src={t.profiles?.avatar_url || DEFAULT_AVATAR} className="w-6 h-6 rounded-full object-cover" />
                                     <span className="text-xs text-slate-400 font-medium">@{t.profiles?.username}</span>
                                 </div>
                                 <div className="flex items-center gap-1">
