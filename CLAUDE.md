@@ -70,6 +70,8 @@ CN Lyrics (formerly CN Lyric Hub): a place to read Chinese lyrics with per-chara
 1. Files are flat `<route>.html`, never `<route>/index.html`.
 2. `vercel.json` needs `"cleanUrls": true` and `"trailingSlash": false`.
 3. Artist filenames use the **raw** name, not `encodeURIComponent` (servers decode the path before matching files).
+4. SPA fallback: `vercel.json` rewrites only app routes to `/app-shell` (the untouched Vite template prerender writes as `app-shell.html`). `cleanUrls` serves files extensionless, so a rewrite to `*.html` 404s; never rewrite to `/` or `/index` (the prerendered homepage, canonical `/`). Bogus paths must stay real 404s.
+- The static HTML and sitemap are a build-time snapshot of the DB. `.github/workflows/publish.yml` rebuilds production (batched, every 2h, 20-min quiet period) when `dist/build-info.json` no longer matches the DB; it needs the `VERCEL_DEPLOY_HOOK_URL` secret (a Vercel deploy hook on `main`). Sitemap `lastmod` = last `song_revisions` entry, else `created_at`.
 - New page route → add it to `STATIC_ROUTES` in `prerender.cjs` **and** `generate-sitemap.cjs`.
 - Prerender and sitemap errors fail the build. Missing Supabase settings also fail `npm run build`, production mode and Vercel; only standalone local prerender may skip without settings. Both use `scripts/build-fetch.cjs` retries.
 - A full corpus import (~49,760 files) would exceed the 50,000-URL single-sitemap limit.
@@ -86,6 +88,7 @@ npm test               # unit tests (node --test); npm run test:browser for Play
 npm run lint           # eslint (0 errors expected)
 npm run build          # sitemap → vite build → prerender
 npm run verify:rls     # live RLS probe; exits 1 on a hole
+npm run audit:seo      # read-only live audit (--base <preview> --bypass <secret> for previews)
 npm run backup         # all tables → backups/*.json, aborts on row-count mismatch
 npm run stats:refresh  # recompute the stats snapshot (also hourly via GitHub Actions)
 ```
@@ -96,7 +99,7 @@ npm run stats:refresh  # recompute the stats snapshot (also hourly via GitHub Ac
 - Take `npm run backup` before any bulk write. The DB is the only copy of user content.
 
 ## Data reality (check before building on a column)
-- 1,608 songs from ~3% of the corpus. `lyrics_english` filled on only 7. `tags` almost empty. `category` is always `'pop'` (dead).
+- 1,618 songs from ~3% of the corpus. `lyrics_english` on 1,545 (bulk-written Nov 18–24, 2026). `bio` on 260: 1,358 bulk-generated bios were rolled back on Nov 27, 2026 (backups: `song_revisions` 3675–5036); don't regenerate or restore them. `category` is always `'pop'` (dead).
 - Very few real users; most auth rows are anonymous sessions.
 
 ## Daniel's preferences

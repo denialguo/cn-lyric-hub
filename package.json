@@ -19,7 +19,9 @@
     "redirects:sync": "node scripts/sync-slug-redirects.cjs",
     "redirects:check": "node scripts/sync-slug-redirects.cjs --check",
     "indexnow": "node scripts/indexnow.cjs",
-    "stats:refresh": "node scripts/refresh-stats.mjs"
+    "stats:refresh": "node scripts/refresh-stats.mjs",
+    "audit:seo": "node scripts/audit-live-seo.mjs",
+    "publish:check": "node scripts/publish-check.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.48.1",
