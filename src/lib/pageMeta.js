@@ -81,7 +81,7 @@ export function songMeta(song) {
 
 export const artistMeta = name => ({
   title: `${name} Lyrics & Pinyin | ${SITE_NAME}`,
-  description: `Read Chinese song lyrics by ${name} with pinyin and English translations where available. Switch between Simplified and Traditional Chinese.`,
+  description: `Read Chinese song lyrics by ${name} with pinyin and English translations where available. Switch between Simplified and Traditional.`,
 });
 
 export const websiteJsonLd = origin => ({
