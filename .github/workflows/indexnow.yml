@@ -56,7 +56,8 @@ jobs:
           if [ -f /tmp/indexnow-state/state.json ]; then
             git -C /tmp/indexnow-state config user.name github-actions[bot]
             git -C /tmp/indexnow-state config user.email 41898282+github-actions[bot]@users.noreply.github.com
-            git -C /tmp/indexnow-state add state.json
+            node -e 'require("fs").writeFileSync("/tmp/indexnow-state/vercel.json", JSON.stringify({git:{deploymentEnabled:false}}))'
+            git -C /tmp/indexnow-state add state.json vercel.json
             if ! git -C /tmp/indexnow-state diff --cached --quiet; then
               git -C /tmp/indexnow-state commit -m 'Record accepted IndexNow batches'
               git -C /tmp/indexnow-state push origin HEAD:refs/heads/indexnow-state
