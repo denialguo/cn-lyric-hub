@@ -250,4 +250,40 @@ test('rendered public pages survive failed requests without hiding content or ad
       });
     }
   }
+  await t.test('account, submission review, public avatars and artist search render explicit alternatives', async () => {
+    const context = await browser.newContext();
+    const user = { id: '00000000-0000-4000-8000-000000000001', email: 'fixture@example.test', is_anonymous: false, user_metadata: {} };
+    const profile = { id: user.id, username: 'fixture', display_name: 'Fixture', avatar_url: 'https://covers.test/avatar.jpg', role: 'admin' };
+    const submission = { ...song, id: 'submission-id', cover_url: 'https://covers.test/submission.jpg', status: 'pending' };
+    await context.addInitScript(session => localStorage.setItem('sb-seo-test-auth-token', JSON.stringify(session)), {
+      access_token: 'fixture-token', refresh_token: 'fixture-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user,
+    });
+    const page = await context.newPage();
+    await page.route('**/*', route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.origin === origin) return route.continue();
+      if (request.resourceType() === 'image') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>' });
+      if (url.hostname !== 'seo-test.supabase.co') return route.abort();
+      assert.ok(['GET', 'HEAD'].includes(request.method()), 'Image audits must never mutate account data');
+      if (url.pathname.endsWith('/profiles')) return route.fulfill({ json: url.searchParams.has('username') ? { ...profile, username: null, display_name: null } : profile });
+      if (url.pathname.endsWith('/song_submissions')) return route.fulfill({ json: [submission] });
+      if (url.pathname.endsWith('/songs')) return route.fulfill({ json: [song] });
+      if (url.pathname.endsWith('/artists')) return route.fulfill({ json: [{ id: 'artist-id', name_en: 'Fixture Artist', avatar_url: profile.avatar_url }] });
+      return route.fulfill({ json: [] });
+    });
+    try {
+      for (const route of ['/profile', '/user/fixture', '/admin', '/add']) {
+        await page.goto(origin + route, { waitUntil: 'networkidle' });
+        if (route === '/add') {
+          await page.getByPlaceholder('Search for artist...').fill('Fixture');
+          await page.getByRole('button', { name: 'Fixture Artist', exact: true }).waitFor();
+        }
+        assert.ok(await page.locator('img').count() > 0, `Images must render on ${route}`);
+        assert.equal(await page.locator('img:not([alt])').count(), 0, route);
+        if (route === '/profile') assert.equal(await page.locator('img[src="https://covers.test/submission.jpg"]').getAttribute('alt'), '');
+        if (route === '/user/fixture') assert.equal(await page.getByAltText('Member profile photo', { exact: true }).count(), 1);
+      }
+    } finally { await context.close(); }
+  });
+
 });
