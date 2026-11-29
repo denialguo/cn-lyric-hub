@@ -257,7 +257,7 @@ const ProfilePage = () => {
                                 )}
                                 
                                 {profile.avatar_url ? (
-                                    <img src={profile.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
+                                    <img src={profile.avatar_url} alt="Your profile photo" className="w-full h-full object-cover" />
                                 ) : (
                                     <div className="w-full h-full flex items-center justify-center text-slate-500">
                                         <User size={32} />
@@ -377,7 +377,7 @@ const ProfilePage = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             {mySongs.map(song => (
                                 <div key={song.id} onClick={() => navigate(`/song/${song.slug}`)} className="flex items-center gap-4 p-3 bg-slate-950/50 rounded-xl border border-slate-800 hover:border-slate-600 cursor-pointer transition-colors group">
-                                    <img src={song.cover_url || "/default-cover.png"} className="w-12 h-12 rounded-lg object-cover" alt={song.title_zh} />
+                                    <img src={song.cover_url || "/default-cover.png"} className="w-12 h-12 rounded-lg object-cover" alt={`Album cover for ${song.title_zh || song.title_en || 'Untitled'}`} />
                                     <div className="overflow-hidden">
                                         <h4 className="text-white font-bold truncate group-hover:text-primary transition-colors">{song.title_zh || song.title_en}</h4>
                                         <p className="text-xs text-slate-500 truncate">{song.artist_en}</p>

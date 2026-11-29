@@ -95,7 +95,7 @@ const PublicProfile = () => {
           <div className="flex flex-col md:flex-row items-center md:items-start gap-8 relative z-10">
             <div className="w-32 h-32 rounded-full border-4 border-slate-800 overflow-hidden bg-slate-950 shadow-xl flex-shrink-0">
                {profile.avatar_url ? (
-                 <img src={profile.avatar_url} className="w-full h-full object-cover" alt={profile.display_name || profile.username} />
+                 <img src={profile.avatar_url} className="w-full h-full object-cover" alt={profile.display_name || profile.username ? `Profile photo for ${profile.display_name || profile.username}` : 'Member profile photo'} />
                ) : (
                  <div className="w-full h-full flex items-center justify-center text-slate-600 bg-slate-900">
                     <User size={48} />

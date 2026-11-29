@@ -60,7 +60,7 @@ const SubmissionCard = ({ item, onReview, onReject, disabled = false }) => {
         <div className="flex-1 flex flex-col sm:flex-row gap-5">
           <div className="w-20 h-20 sm:w-24 sm:h-24 flex-shrink-0 bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex items-center justify-center shadow-lg">
             {item.cover_url ? (
-              <img src={item.cover_url} alt="Cover" className="w-full h-full object-cover" />
+              <img src={item.cover_url} alt={`Album cover for ${mainTitle} by ${displayArtist}`} className="w-full h-full object-cover" />
             ) : (
               <Music className="w-8 h-8 text-slate-700" />
             )}
