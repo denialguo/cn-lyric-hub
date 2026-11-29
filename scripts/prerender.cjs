@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 const { fetchRows } = require('./build-fetch.cjs');
 const { readContentVersion } = require('./content-version.cjs');
 require('dotenv').config({ path: '.env.local' });
@@ -44,6 +45,7 @@ const url = process.env.VITE_SUPABASE_URL;
 const key = process.env.VITE_SUPABASE_ANON_KEY;
 
 const TEMPLATE_PATH = path.join(DIST, 'index.html');
+const publishedPages = new Map();
 
 const esc = (s) =>
   String(s ?? '')
@@ -91,6 +93,8 @@ async function fetchTable(table, select) {
  * a second one once the app mounts.
  */
 function render(template, { title, description, canonical, ogImage, ogType, structuredData, body, noindex, pageData }) {
+  // Hash the public content, not the Vite asset filenames or build timestamp.
+  if (!noindex) publishedPages.set(canonical, createHash('sha256').update(JSON.stringify({ title, description, ogImage, ogType, structuredData, body, pageData })).digest('hex'));
   let html = template;
 
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)}</title>`);
@@ -424,6 +428,7 @@ async function main() {
   const { pages, catalogue } = await cataloguePages(template, songs);
   for (const [route, html] of pages) writePage(route, html);
   fs.writeFileSync(path.join(DIST, 'catalogue.json'), jsonLd(catalogue));
+  fs.writeFileSync(path.join(DIST, 'indexnow-manifest.json'), JSON.stringify({ version: 1, pages: Object.fromEntries(publishedPages) }));
   fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version }));
 
   console.log(`✅ Prerendered ${done} songs + ${artistCount} artists + ${staticCount} static pages + ${pages.size} catalogue/home pages`);
