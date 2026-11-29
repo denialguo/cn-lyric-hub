@@ -19,3 +19,8 @@ test('publishes a stale snapshot only after edits go quiet (batched, not one dep
   // No build-info yet (first run after this ships): treat as stale.
   assert.equal(publishDecision({ live: null, db: live, now }), 'publish');
 });
+
+
+test('artist membership and same-count catalogue replacements trigger publishing', () => {
+  assert.equal(publishDecision({ live: { songs: 2, catalogueFingerprint: 'old' }, db: { songs: 2, catalogueFingerprint: 'new' } }), 'publish');
+});

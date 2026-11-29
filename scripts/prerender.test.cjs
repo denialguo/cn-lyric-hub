@@ -100,8 +100,8 @@ test('title templates', async () => {
   const song = { slug: 's', title_zh: '歌', artist_en: 'Singer', lyrics_chinese: '你好', lyrics_english: '' };
   const plain = songPage(template, song);
   const translated = songPage(template, { ...song, lyrics_english: 'Hello' });
-  assert.equal(titleOf(plain), '歌 Lyrics & Pinyin — Singer | CN Lyrics');
-  assert.equal(titleOf(translated), '歌 Lyrics, Pinyin & Translation — Singer | CN Lyrics');
+  assert.equal(titleOf(plain), '歌 — Singer | Lyrics & Pinyin | CN Lyrics');
+  assert.equal(titleOf(translated), '歌 — Singer | Lyrics & Pinyin | CN Lyrics');
   assert.equal(titleOf(artistPage(template, 'Singer', [song])), 'Singer Lyrics & Pinyin | CN Lyrics');
   const { pages } = await require('./prerender.cjs').cataloguePages(template, Array.from({ length: 150 }, (_, id) => ({ id, slug: `s${id}`, title_zh: `歌${id}` })));
   assert.equal(titleOf(pages.get('index')), 'CN Lyrics: Chinese Lyrics with Pinyin');
@@ -123,7 +123,7 @@ test('English-language songs render each line once, and copies of the original a
   const song = { slug: 'eng', title_en: 'Song', artist_en: 'Band', lyrics_chinese: 'Baby cry\nOh', lyrics_english: 'Baby cry\nOh' };
   const html = songPage(template, song);
   assert.equal((html.match(/>Baby cry</g) || []).length, 1);
-  assert.equal(titleOf(html), 'Song Lyrics & Pinyin — Band | CN Lyrics');
+  assert.equal(titleOf(html), 'Song — Band | Lyrics & Pinyin | CN Lyrics');
   const translated = songPage(template, { ...song, lyrics_chinese: '我爱你\nOh', lyrics_english: 'I love you\nOh' });
   assert.match(translated, />I love you</);
   assert.equal((translated.match(/>Oh</g) || []).length, 1);

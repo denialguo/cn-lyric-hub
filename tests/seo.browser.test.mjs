@@ -17,6 +17,8 @@ const readHead = page => page.evaluate(() => {
     ogTitle: meta('meta[property="og:title"]'),
     ogDescription: meta('meta[property="og:description"]'),
     siteName: meta('meta[property="og:site_name"]'),
+    twitterTitle: meta('meta[name="twitter:title"]'),
+    twitterDescription: meta('meta[name="twitter:description"]'),
     ogTitles: document.querySelectorAll('meta[property="og:title"]').length,
     siteNames: document.querySelectorAll('meta[property="og:site_name"]').length,
     webSites: [...document.querySelectorAll('script[type="application/ld+json"]')].filter(s => JSON.parse(s.textContent)['@type'] === 'WebSite').length,
@@ -36,7 +38,7 @@ async function prerenderedHead(browser, url) {
 const artist = '测试歌手';
 const song = {
   id: 1, slug: 'seo-test-song', title_zh: '测试歌曲', title_en: '',
-  artist_en: artist, artist_zh: '', cover_url: '', tags: [],
+  artist_en: artist, artist_zh: '', cover_url: 'https://covers.test/album.jpg', tags: [],
   lyrics_chinese: '音乐在这里', lyrics_pinyin: 'yīn yuè zài zhè lǐ', lyrics_english: 'Music is here',
   created_at: '2026-01-01T00:00:00Z',
   // Unbroken source URLs used to force horizontal scrolling on phones.
@@ -110,6 +112,7 @@ test('rendered public pages survive failed requests without hiding content or ad
         await page.route('**/*', request => new URL(request.request().url()).origin === origin ? request.continue() : request.abort());
         await page.goto(origin + '/songs', { waitUntil: 'networkidle' });
         await page.getByRole('navigation', { name: 'Main', exact: true }).waitFor();
+        assert.equal(await page.locator('img:not([alt])').count(), 0, 'Every rendered image has an explicit alternative');
         assert.equal(await page.locator('a[href^="/song/"]').count(), 100);
         await page.getByRole('link', { name: 'Next page', exact: true }).click();
         await page.getByText('Page 2 of 3', { exact: true }).waitFor();
@@ -182,6 +185,7 @@ test('rendered public pages survive failed requests without hiding content or ad
           // Head updates are deferred by Helmet. Wait for the real page to mount.
           // Prerendered and hydrated titles now match, so wait on the mounted app instead.
           await page.getByRole('navigation', { name: 'Main', exact: true }).waitFor();
+        assert.equal(await page.locator('img:not([alt])').count(), 0, 'Every rendered image has an explicit alternative');
           if (mode === 'empty') {
             await page.waitForFunction(() => [...document.querySelectorAll('meta[name="robots"]')].some(tag => tag.content.includes('noindex')));
             assert.equal(await page.locator(type === 'song' ? 'ruby' : 'article').count(), 0);
@@ -209,6 +213,8 @@ test('rendered public pages survive failed requests without hiding content or ad
               assert.equal(hydrated.siteNames, 1);
               assert.equal(hydrated.siteName, SITE_NAME);
               assert.equal(hydrated.ogTitle, hydrated.title);
+              assert.equal(hydrated.twitterTitle, hydrated.title);
+              assert.equal(hydrated.twitterDescription, hydrated.description);
               assert.doesNotMatch(await page.locator('head').innerHTML(), /CN Lyric Hub/);
             }
           }

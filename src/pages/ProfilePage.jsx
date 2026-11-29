@@ -403,7 +403,7 @@ const ProfilePage = () => {
                             {mySubmissions.map(sub => (
                                 <div key={sub.id} className="flex justify-between items-center p-4 bg-slate-950/50 rounded-xl border border-slate-800">
                                     <div className="flex items-center gap-3">
-                                        <img src={sub.cover_url} className="w-10 h-10 rounded-lg object-cover opacity-50" />
+                                        <img alt="" src={sub.cover_url} className="w-10 h-10 rounded-lg object-cover opacity-50" />
                                         <div>
                                             <h4 className="text-slate-300 font-medium text-sm">{sub.title_zh || sub.title_en}</h4>
                                             <div className="mt-1">

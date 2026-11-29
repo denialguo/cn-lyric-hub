@@ -46,3 +46,4 @@ reports/
 
 # Local timing drafts (generated; contain provenance only)
 /tmp/
+.vercel

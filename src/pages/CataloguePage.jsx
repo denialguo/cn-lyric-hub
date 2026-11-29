@@ -18,7 +18,9 @@ export default function CataloguePage({ kind }) {
       <title>{withSite(data?.title || (invalid ? 'Page not found' : 'Catalogue'))}</title>
       <meta property="og:site_name" content={SITE_NAME} />
       {data && <meta property="og:title" content={withSite(data.title)} />}
+      {data && <meta name="twitter:title" content={withSite(data.title)} />}
       {data && <meta property="og:description" content={data.description} />}
+      {data && <meta name="twitter:description" content={data.description} />}
       {data && <meta name="description" content={data.description} />}
       {data && <link rel="canonical" href={`${site.origin}${data.path}`} />}
       {invalid && <meta name="robots" content="noindex, follow" />}

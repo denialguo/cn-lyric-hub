@@ -186,7 +186,9 @@ const StatsPage = () => {
         <meta name="description" content={staticMeta('stats').description} />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:title" content={staticMeta('stats').title} />
+        <meta name="twitter:title" content={staticMeta('stats').title} />
         <meta property="og:description" content={staticMeta('stats').description} />
+        <meta name="twitter:description" content={staticMeta('stats').description} />
         <link rel="canonical" href={`${site.origin}/stats`} />
       </Helmet>
       <Navbar />

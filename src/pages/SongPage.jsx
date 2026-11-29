@@ -367,7 +367,9 @@ const SongPage = () => {
         <link rel="canonical" href={`${site.origin}/song/${song.slug}`} />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:title" content={seo.title} />
+        <meta name="twitter:title" content={seo.title} />
         <meta property="og:description" content={seo.description} />
+        <meta name="twitter:description" content={seo.description} />
         <meta property="og:image" content={song.cover_url || `${site.origin}/logo.png`} />
         <meta property="og:type" content="music.song" />
         <meta property="og:url" content={`${site.origin}/song/${song.slug}`} />

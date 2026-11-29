@@ -45,26 +45,43 @@ export function hasTranslation(song) {
   return (song.lyrics_english || '').split('\n').some((line, i) => line.trim() && !repeatsOriginal(originals[i], line));
 }
 
+// Approximate display width: Han and other wide glyphs use two Latin character cells.
+export const metaWidth = text => Array.from(text).reduce((n, char) => n + (char.codePointAt(0) > 0x2ff ? 2 : 1), 0);
+
 export function songMeta(song) {
   const { title, artist } = songNames(song);
-  const lines = (song.lyrics_chinese || '').split('\n');
   const translated = hasTranslation(song);
-  const firstLine = (lines.find(line => line.trim()) || '').trim();
-  return {
-    hasTranslation: translated,
-    title: translated
-      ? `${title} Lyrics, Pinyin & Translation — ${artist} | ${SITE_NAME}`
-      : `${title} Lyrics & Pinyin — ${artist} | ${SITE_NAME}`,
-    description: `${title} by ${artist} — Chinese lyrics with character-by-character pinyin` +
-      (translated ? ' and English translation' : '') +
-      (song.year ? `. Released ${song.year}` : '') +
-      (firstLine ? `. Opens with "${firstLine}".` : '.'),
-  };
+  // These existing catalogue entries share a title and artist; preserve their URLs and content.
+  const edition = {
+    'beyond-all-for-love': 'All for Love',
+    'teresa-teng-shi-bu-liang-li': 'alternate entry',
+    'teresa-teng-yue-liang-dai-biao-wo-de-xin-1212': '2000',
+  }[song.slug];
+  const identity = `${title}${edition ? ` (${edition})` : ''} — ${artist}`;
+  const titles = [
+    `${identity} | Lyrics & Pinyin | ${SITE_NAME}`,
+    `${identity} | Lyrics & Pinyin`,
+    `${identity} | Lyrics`,
+  ];
+  // Keep the complete title and artist even when identity alone exceeds the guideline.
+  const documentTitle = titles.find(value => Array.from(value).length <= 60 && metaWidth(value) <= 68) || titles.at(-1);
+  const intro = `Read ${title}${edition ? ` (${edition})` : ''} by ${artist} with pinyin${translated ? ' and English translation' : ''}.`;
+  const descriptions = [
+    `${intro} Follow the original lyrics in Simplified or Traditional Chinese on ${SITE_NAME}.`,
+    `${intro} Follow the original lyrics in Simplified or Traditional Chinese.`,
+    `${intro} Explore the original lyrics on ${SITE_NAME}.`,
+    `${intro} Follow the original song lyrics with pronunciation help on ${SITE_NAME}.`,
+    `${intro} Read the original lyrics.`,
+    intro,
+  ];
+  const fits = value => Array.from(value).length <= 160 && metaWidth(value) <= 180;
+  const description = descriptions.find(value => Array.from(value).length >= 120 && fits(value)) || descriptions.find(fits) || intro;
+  return { hasTranslation: translated, title: documentTitle, description };
 }
 
 export const artistMeta = name => ({
   title: `${name} Lyrics & Pinyin | ${SITE_NAME}`,
-  description: `Chinese song lyrics by ${name}, with character-by-character pinyin and English translations where available.`,
+  description: `Read Chinese song lyrics by ${name} with pinyin and English translations where available. Switch between Simplified and Traditional Chinese.`,
 });
 
 export const websiteJsonLd = origin => ({

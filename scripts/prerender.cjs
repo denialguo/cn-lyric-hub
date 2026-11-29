@@ -20,6 +20,8 @@
  */
 
 const fs = require('fs');
+const { fingerprint, buildManifest } = require('./indexnow-manifest.cjs');
+const publishedPages = new Map();
 const path = require('path');
 const { fetchRows } = require('./build-fetch.cjs');
 const { readContentVersion } = require('./content-version.cjs');
@@ -91,6 +93,7 @@ async function fetchTable(table, select) {
  * a second one once the app mounts.
  */
 function render(template, { title, description, canonical, ogImage, ogType, structuredData, body, noindex, pageData }) {
+  if (!noindex) publishedPages.set(canonical, fingerprint({ title, description, ogImage, ogType, structuredData, body, pageData }));
   let html = template;
 
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)}</title>`);
@@ -107,6 +110,8 @@ function render(template, { title, description, canonical, ogImage, ogType, stru
     `<meta property="og:type" content="${ogType}" data-rh="true" />`,
     `<meta property="og:url" content="${esc(canonical)}" data-rh="true" />`,
     ogImage ? `<meta property="og:image" content="${esc(ogImage)}" data-rh="true" />` : '',
+    `<meta name="twitter:title" content="${esc(title)}" data-rh="true" />`,
+    `<meta name="twitter:description" content="${esc(description)}" data-rh="true" />`,
     `<meta name="twitter:card" content="summary_large_image" data-rh="true" />`,
     noindex ? `<meta name="robots" content="noindex, follow" />` : '',
     pageData ? `<script id="prerender-data" type="application/json">${jsonLd(pageData)}</script>` : '',
@@ -424,7 +429,9 @@ async function main() {
   const { pages, catalogue } = await cataloguePages(template, songs);
   for (const [route, html] of pages) writePage(route, html);
   fs.writeFileSync(path.join(DIST, 'catalogue.json'), jsonLd(catalogue));
-  fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version }));
+  const manifest = buildManifest(Object.fromEntries(publishedPages));
+  fs.writeFileSync(path.join(DIST, 'indexnow-manifest.json'), JSON.stringify(manifest));
+  fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version, deployment: manifest.deployment, manifestId: manifest.id }));
 
   console.log(`✅ Prerendered ${done} songs + ${artistCount} artists + ${staticCount} static pages + ${pages.size} catalogue/home pages`);
 }

@@ -108,7 +108,7 @@ const ArtistSearch = ({ selectedArtists, onSelect, onRemove }) => {
                 >
                   <div className="w-8 h-8 bg-slate-600 rounded-full overflow-hidden flex-shrink-0">
                     {artist.avatar_url ? (
-                      <img src={artist.avatar_url} className="w-full h-full object-cover" />
+                      <img alt="" src={artist.avatar_url} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-xs">?</div>
                     )}

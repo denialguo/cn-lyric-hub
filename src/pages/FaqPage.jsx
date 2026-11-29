@@ -99,7 +99,9 @@ const FaqPage = () => {
         <meta name="description" content={staticMeta('faq').description} />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:title" content={staticMeta('faq').title} />
+        <meta name="twitter:title" content={staticMeta('faq').title} />
         <meta property="og:description" content={staticMeta('faq').description} />
+        <meta name="twitter:description" content={staticMeta('faq').description} />
         <link rel="canonical" href={`${site.origin}/faq`} />
         <script type="application/ld+json">{JSON.stringify({
           '@context': 'https://schema.org',

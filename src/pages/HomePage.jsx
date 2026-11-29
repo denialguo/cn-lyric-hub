@@ -190,7 +190,9 @@ const HomePage = () => {
         <link rel="canonical" href={`${site.origin}/`} />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:title" content={HOME_TITLE} />
+        <meta name="twitter:title" content={HOME_TITLE} />
         <meta property="og:description" content={HOME_DESCRIPTION} />
+        <meta name="twitter:description" content={HOME_DESCRIPTION} />
         <meta property="og:type" content="website" />
         <meta property="og:url" content={`${site.origin}/`} />
         <script type="application/ld+json">{JSON.stringify(websiteJsonLd(site.origin))}</script>

@@ -17,7 +17,9 @@ const LegalLayout = ({ title, description, canonicalPath, updated, intro, childr
       <meta name="description" content={description} />
       <meta property="og:site_name" content={SITE_NAME} />
       <meta property="og:title" content={withSite(title)} />
+        <meta name="twitter:title" content={withSite(title)} />
       <meta property="og:description" content={description} />
+        <meta name="twitter:description" content={description} />
       <link rel="canonical" href={`${site.origin}${canonicalPath}`} />
     </Helmet>
     <Navbar />

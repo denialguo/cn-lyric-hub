@@ -1,22 +1,64 @@
-name: IndexNow new songs
+name: IndexNow deployed content
 on:
+  deployment_status:
+  workflow_run:
+    workflows: [Publish catalogue changes]
+    types: [completed]
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report changes without submitting
+        type: boolean
+        default: true
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: indexnow-production
+  cancel-in-progress: false
 jobs:
   submit:
+    if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-      - run: npm ci
-      - run: node scripts/indexnow.cjs --recent
+      - name: Restore durable state branch
+        run: |
+          if git ls-remote --exit-code --heads origin indexnow-state; then
+            git fetch origin indexnow-state
+            git worktree add /tmp/indexnow-state FETCH_HEAD
+          else
+            git worktree add --detach /tmp/indexnow-state HEAD
+            git -C /tmp/indexnow-state switch --orphan indexnow-state
+          fi
+      - name: Submit deployed changes
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
+          INDEXNOW_STATE_FILE: /tmp/indexnow-state/state.json
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            node scripts/indexnow.cjs --dry-run
+          else
+            node scripts/indexnow.cjs
+          fi
+      # Persist accepted batches even if a later batch fails. Never store unaccepted URLs.
+      - name: Persist accepted submissions
+        if: always()
+        run: |
+          if [ -f /tmp/indexnow-state/state.json ]; then
+            git -C /tmp/indexnow-state config user.name github-actions[bot]
+            git -C /tmp/indexnow-state config user.email 41898282+github-actions[bot]@users.noreply.github.com
+            git -C /tmp/indexnow-state add state.json
+            if ! git -C /tmp/indexnow-state diff --cached --quiet; then
+              git -C /tmp/indexnow-state commit -m 'Record accepted IndexNow batches'
+              git -C /tmp/indexnow-state push origin HEAD:refs/heads/indexnow-state
+            fi
+          fi

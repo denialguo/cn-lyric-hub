@@ -81,7 +81,9 @@ const ArtistPage = () => {
         <meta name="description" content={artistMeta(artistName).description} />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:title" content={artistMeta(artistName).title} />
+        <meta name="twitter:title" content={artistMeta(artistName).title} />
         <meta property="og:description" content={artistMeta(artistName).description} />
+        <meta name="twitter:description" content={artistMeta(artistName).description} />
         <link rel="canonical" href={`${site.origin}/artist/${encodeURIComponent(artistName)}`} />
         {/* Any URL can reach this route, so an artist with no songs must not be
             indexed as a thin near-duplicate of every other empty artist page. A failed
