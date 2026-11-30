@@ -34,7 +34,8 @@ const meta = require('../src/lib/pageMeta.js');
 const { repeatsOriginal } = require('../src/lib/multilingual.js');
 const { pickTrending, resolveCurated } = require('../src/lib/trending.js');
 const { rankPopular, collaborators } = require('../src/lib/artistHub.js');
-const { moreByArtist, relatedSongs, primaryArtistName, artistNames, hasArtistPage } = require('../src/lib/related.js');
+const { moreByArtist, relatedSongs, primaryArtistName, artistNames } = require('../src/lib/related.js');
+const { artistPages } = require('../src/lib/artistPages.js');
 const { songBreadcrumbs } = require('../src/lib/seo.js');
 const DIST = './dist';
 // SPA fallback target: vercel.json rewrites app routes without a static file here. cleanUrls
@@ -92,8 +93,10 @@ async function fetchTable(table, select) {
  * `data-rh="true"` on the description lets Helmet replace ours rather than append
  * a second one once the app mounts.
  */
-function render(template, { title, description, canonical, ogImage, ogType, structuredData, body, noindex, pageData }) {
-  if (!noindex) publishedPages.set(canonical, fingerprint({ title, description, ogImage, ogType, structuredData, body, pageData }));
+function render(template, { title, description, canonical, ogImage, ogType, structuredData, body, noindex, duplicate, pageData }) {
+  // The manifest is keyed by canonical URL: a page canonical to another (a duplicate artist page)
+  // is not a page of its own and must not overwrite the canonical page's entry.
+  if (!noindex && !duplicate) publishedPages.set(canonical, fingerprint({ title, description, ogImage, ogType, structuredData, body, pageData }));
   let html = template;
 
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)}</title>`);
@@ -217,9 +220,10 @@ const songLinks = list => `<ul class="mt-3 space-y-2">${list.map(song =>
 
 /**
  * `hub` is optional: { collaborators: [{name, count}] } from song_artists. Without it (tests, a
- * failed junction fetch) the page still lists every song.
+ * failed junction fetch) the page still lists every song. `canonicalName` and `alias` come from
+ * artistPages(): a Chinese-name duplicate points at its English page, which names it in its title.
  */
-function artistPage(template, name, songs, hub = {}) {
+function artistPage(template, name, songs, hub = {}, { canonicalName = name, alias = null } = {}) {
   // Artist snapshots need cards, not another copy of every song's lyrics.
   const cards = songs.map(({ id, slug, title_zh, title_en, artist_en, artist_zh, cover_url, tags, created_at, lyrics_english, lyrics_chinese }) =>
     ({ id, slug, title_zh, title_en, artist_en, artist_zh, cover_url, tags, created_at,
@@ -227,12 +231,13 @@ function artistPage(template, name, songs, hub = {}) {
   ).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   const songCount = cards.length;
   const translated = cards.filter(card => card.hasTranslation);
-  const canonical = `${DOMAIN}/artist/${encodeURIComponent(name)}`;
+  const canonical = `${DOMAIN}/artist/${encodeURIComponent(canonicalName)}`;
   const popular = songCount >= 8 ? rankPopular(cards, new Set(translated.map(card => card.id)), 6) : [];
   const collabs = hub.collaborators || [];
   return render(template, {
-    ...meta.artistMeta(name),
+    ...meta.artistMeta(name, alias),
     canonical,
+    duplicate: canonicalName !== name,
     ogType: 'profile',
     ogImage: `${DOMAIN}/logo.png`,
     structuredData: [
@@ -249,7 +254,7 @@ function artistPage(template, name, songs, hub = {}) {
         `<li><a class="text-primary" href="/artist/${esc(encodeURIComponent(c.name))}">${esc(c.name)}</a> <span class="text-slate-400">${c.count} song${c.count === 1 ? '' : 's'}</span></li>`).join('')}</ul></section>` : '') +
       `<section><h2 class="text-xl font-bold mt-8">All songs</h2>${songLinks(cards)}</section>` +
       `</main></div>`,
-    pageData: { type: 'artist', key: name, data: cards },
+    pageData: { type: 'artist', key: name, data: cards, canonical: canonicalName, alias },
   });
 }
 
@@ -402,7 +407,7 @@ async function main() {
   }
 
   // Structured artist links (song_artists), not name strings, decide collaborations.
-  const [artistRows, linkRows] = await Promise.all([fetchTable('artists', 'id,name_en,name_zh'), fetchTable('song_artists', 'id,song_id,artist_id')]);
+  const [artistRows, linkRows] = await Promise.all([fetchTable('artists', 'id,name_en,name_zh,slug'), fetchTable('song_artists', 'id,song_id,artist_id')]);
   const artistById = new Map(artistRows.map(row => [row.id, row]));
   const links = linkRows.map(link => ({ ...link, artists: artistById.get(link.artist_id) || null }));
   const hubFor = (name, artistSongs) => {
@@ -415,14 +420,12 @@ async function main() {
 
   // Artist pages have the same duplicate-shell problem.
   let artistCount = 0;
-  for (const [name, artistSongs] of artists) {
-    // The file must be named with the RAW name, not the percent-encoded one: a
-    // server percent-decodes the request path before matching the filesystem, so
-    // "/artist/%E5%91%A8%E6%9D%B0%E4%BC%A6" looks for "artist/周杰伦.html".
-    // Skip names carrying characters that can't be a path segment — a mangled
-    // filename wouldn't match its URL anyway.
-    if (!hasArtistPage(name)) continue;
-    writePage(path.join('artist', name), artistPage(template, name, artistSongs, hubFor(name, artistSongs)));
+  // The file must be named with the RAW name, not the percent-encoded one: a server
+  // percent-decodes the request path before matching the filesystem, so
+  // "/artist/%E5%91%A8%E6%9D%B0%E4%BC%A6" looks for "artist/周杰伦.html". artistPages() skips
+  // names that can't be a path segment and placeholder credits, and decides canonicals.
+  for (const [name, page] of artistPages(songs, artistRows)) {
+    writePage(path.join('artist', name), artistPage(template, name, page.songs, hubFor(name, page.songs), { canonicalName: page.canonical, alias: page.alias }));
     artistCount++;
   }
 
@@ -436,7 +439,7 @@ async function main() {
   console.log(`✅ Prerendered ${done} songs + ${artistCount} artists + ${staticCount} static pages + ${pages.size} catalogue/home pages`);
 }
 
-module.exports = { songPage, artistPage, cataloguePages, APP_SHELL };
+module.exports = { songPage, artistPage, cataloguePages, APP_SHELL, publishedPages };
 
 if (require.main === module) {
   if (!url || !key) {

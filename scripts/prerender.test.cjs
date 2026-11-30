@@ -216,3 +216,18 @@ test('the fallback avatar every comment and profile uses is a real public asset'
   const { DEFAULT_AVATAR } = require('../src/lib/identity.js');
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', DEFAULT_AVATAR)), `${DEFAULT_AVATAR} is missing from public/`);
 });
+
+test('a Chinese-name artist page duplicating the English one points its canonical there and stays out of the IndexNow manifest', () => {
+  const { publishedPages } = require('./prerender.cjs');
+  publishedPages.clear();
+  const songs = [{ id: 1, slug: 'faye-wong-monsoon', title_zh: '季候风', artist_en: 'Faye Wong', artist_zh: '王菲' }];
+  const en = artistPage(template, 'Faye Wong', songs, {}, { canonicalName: 'Faye Wong', alias: '王菲' });
+  const zh = artistPage(template, '王菲', songs, {}, { canonicalName: 'Faye Wong' });
+  assert.deepEqual(canonicals(zh), ['https://cnlyrics.app/artist/Faye%20Wong']);
+  assert.deepEqual(canonicals(en), ['https://cnlyrics.app/artist/Faye%20Wong']);
+  assert.match(en, /<title>Faye Wong \(王菲\) Lyrics &amp; Pinyin \| CN Lyrics<\/title>/);
+  assert.deepEqual(robots(zh), ['index, follow']);
+  // Keyed by canonical URL: the duplicate must not overwrite the English page's entry.
+  assert.deepEqual([...publishedPages.keys()], ['https://cnlyrics.app/artist/Faye%20Wong']);
+  assert.match(JSON.parse(zh.match(/<script id="prerender-data" type="application\/json">([\s\S]*?)<\/script>/)[1]).canonical, /^Faye Wong$/);
+});

@@ -67,11 +67,12 @@ async function generateSitemap() {
   }, 120000);
 
   console.log('Fetching songs...');
-  let songs, revisions;
+  let songs, revisions, artistRows;
   try {
-    [songs, revisions] = await Promise.all([
+    [songs, revisions, artistRows] = await Promise.all([
       fetchAll('songs?select=id,slug,created_at,artist_en,artist_zh&order=id.asc'),
       fetchAll('song_revisions?select=song_id,revised_at&order=id.asc'),
+      fetchAll('artists?select=id,name_en,name_zh,slug&order=id.asc'),
     ]);
   } catch (err) {
     console.error('Error fetching songs:', err.message);
@@ -80,9 +81,10 @@ async function generateSitemap() {
   }
   const latest = latestRevisionBySong(revisions);
 
-  // Exactly the artist pages prerender writes: individual names, path-safe only.
-  const { artistNames, hasArtistPage } = require('../src/lib/related.js');
-  const artists = new Set(songs.filter(song => song.slug).flatMap(artistNames).filter(hasArtistPage));
+  // Exactly the artist pages prerender writes, minus duplicates canonical to another page
+  // (a Chinese-name page of an artist whose English page lists the same songs).
+  const { artistPages } = require('../src/lib/artistPages.js');
+  const artists = new Set([...artistPages(songs, artistRows)].filter(([name, page]) => page.canonical === name).map(([name]) => name));
 
   const { CATALOGUE_PAGE_SIZE, songDirectoryPath } = await import('../src/lib/catalogue.js');
   const publicSongs = songs.filter(song => song.slug);

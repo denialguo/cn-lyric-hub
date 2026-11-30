@@ -1,7 +1,7 @@
 import { supabase } from './supabaseClient';
 import { sify, tify } from 'chinese-conv';
 import { recentActivityIds } from './recentActivity.js';
-import { artistNames, primaryArtistName } from './related.js';
+import { artistNames, creditedTo, hasArtistPage, primaryArtistName } from './related.js';
 import { pickTrending, curatedSlugs } from './trending.js';
 import { collaborators } from './artistHub.js';
 
@@ -162,7 +162,18 @@ export async function songsByArtist(artistName) {
     return { songs, names: [matched.name_en, matched.name_zh].filter(Boolean), artist: matched };
   }
 
-  return { songs: [], names: [] };
+  // No artists row ("Jay Chou & The Drifters", a performer not linked yet): artist pages are
+  // generated from the songs' credit columns, so match there by the same rule (artistNames).
+  // Without this, a page that lists songs in its static HTML hydrated to "no songs" + noindex.
+  // Placeholder credits ("Unverified performer") are not artists and get no page here either.
+  if (!hasArtistPage(name)) return { songs: [], names: [] };
+  const like = variants.flatMap(value => ['artist_en', 'artist_zh'].map(column => `${column}.ilike.${JSON.stringify(`*${value}*`)}`)).join(',');
+  const { data: credited, error } = await supabase.from('songs').select(CARD_COLUMNS).or(like).limit(PAGE_CAP);
+  if (error) return { songs: [], names: [], error };
+  const wanted = new Set(variants);
+  const songs = (credited || []).filter(song => creditedTo(song, wanted));
+  songs.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  return { songs, names: songs.length ? [name] : [] };
 }
 
 /**

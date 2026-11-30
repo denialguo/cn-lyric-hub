@@ -158,7 +158,8 @@ test('rendered public pages survive failed requests without hiding content or ad
   });
 
   for (const { type, route } of pages) {
-    for (const mode of ['abort', '503', 'empty', 'fresh']) {
+    // credit-only: an artist with no artists row ("A & B" credits), matched through the songs' credit columns.
+    for (const mode of type === 'artist' ? ['abort', '503', 'empty', 'fresh', 'credit-only'] : ['abort', '503', 'empty', 'fresh']) {
       await t.test(`${type}: ${mode}`, async () => {
         const page = await browser.newPage();
         try {
@@ -179,6 +180,7 @@ test('rendered public pages survive failed requests without hiding content or ad
               if (url.pathname.endsWith('/artists')) rows = [{ id: 'artist-id', name_en: artist }];
               if (url.pathname.endsWith('/song_artists')) rows = [{ songs: fresh }];
             }
+            if (mode === 'credit-only' && url.pathname.endsWith('/songs')) rows = [{ ...song, title_zh: '更新的歌曲' }];
             return request.fulfill({ json: rows });
           });
           await page.goto(origin + route, { waitUntil: 'networkidle' });
@@ -195,7 +197,7 @@ test('rendered public pages survive failed requests without hiding content or ad
               assert.equal(characters, mode === 'fresh' ? '新的音乐' : song.lyrics_chinese);
               assert.ok(await page.getByRole('button', { name: 'Appearance', exact: true }).isVisible());
             } else {
-              const label = mode === 'fresh' ? '更新的歌曲' : song.title_zh;
+              const label = mode === 'fresh' || mode === 'credit-only' ? '更新的歌曲' : song.title_zh;
               assert.ok(await page.getByRole('link', { name: `Read ${label}`, exact: true }).isVisible());
               // Artist hub header (Nov 21 redesign): "1 song · 1 / 1 translated".
               assert.match(await page.locator('body').innerText(), /\b1 song\b/);

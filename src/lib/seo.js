@@ -26,11 +26,13 @@ export function songBreadcrumbs(song, origin) {
 
 // The snapshot lives outside #root so React cannot erase it on mount. Match the
 // route explicitly: client-side navigation must never reuse another page's data.
-export function readPrerenderedPage(type, key) {
+export function readPrerenderedSnapshot(type, key) {
   try {
     const page = JSON.parse(document.getElementById('prerender-data')?.textContent || 'null');
-    return page?.type === type && page.key === key ? page.data : null;
+    return page?.type === type && page.key === key ? page : null;
   } catch {
     return null;
   }
 }
+
+export const readPrerenderedPage = (type, key) => readPrerenderedSnapshot(type, key)?.data ?? null;

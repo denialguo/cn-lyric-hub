@@ -13,8 +13,17 @@ export const RELATED_LIMIT = 6;
 export const artistNames = song => [...new Set([song.artist_en, song.artist_zh]
   .flatMap(value => (value || '').split(',')).map(name => name.trim()).filter(Boolean))];
 
-/** Artist pages are files named after the raw name, so a name that can't be a path segment has none. */
-export const hasArtistPage = name => Boolean(name) && !/[/\\:*?"<>|]/.test(name);
+// Credits that stand for "no known artist" (the editorial audit's placeholder, the form default).
+const PLACEHOLDER_CREDITS = new Set(['unknown', 'unverified performer']);
+
+/**
+ * Artist pages are files named after the raw name, so a name that can't be a path segment has
+ * none, and a placeholder credit is not an artist: no thin "Unverified performer" page.
+ */
+export const hasArtistPage = name => Boolean(name) && !/[/\\:*?"<>|]/.test(name) && !PLACEHOLDER_CREDITS.has(name.toLowerCase());
+
+/** Whether a song is credited to any of `names`, by the same rule that generates artist pages. */
+export const creditedTo = (song, names) => artistNames(song).some(name => names.has(name));
 
 /** The first credited artist, preferring English (matches how SongPage links artists). */
 export const primaryArtistName = song =>

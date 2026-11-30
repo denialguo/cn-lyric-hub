@@ -79,8 +79,13 @@ export function songMeta(song) {
   return { hasTranslation: translated, title: documentTitle, description };
 }
 
-export const artistMeta = name => ({
-  title: `${name} Lyrics & Pinyin | ${SITE_NAME}`,
+/**
+ * `alias` is the Chinese name of an artist whose Chinese-name page is canonical to this one, so the
+ * consolidated page still names the artist both ways (when that fits the title guideline).
+ */
+export const artistMeta = (name, alias = null) => ({
+  title: [alias && `${name} (${alias}) Lyrics & Pinyin | ${SITE_NAME}`, `${name} Lyrics & Pinyin | ${SITE_NAME}`]
+    .find(value => value && Array.from(value).length <= 60 && metaWidth(value) <= 68) || `${name} Lyrics & Pinyin | ${SITE_NAME}`,
   description: `Read Chinese song lyrics by ${name} with pinyin and English translations where available. Switch between Simplified and Traditional.`,
 });
 

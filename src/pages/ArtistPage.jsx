@@ -7,7 +7,8 @@ import { songsByArtist, likedSongIds, translatedSongIds, artistCollaborators } f
 import { rankPopular, applyFilter } from '../lib/artistHub';
 import { ArrowLeft, Mic2, Disc, Users } from 'lucide-react';
 import SongCard from '../components/SongCard';
-import { isConfirmedMissing, readPrerenderedPage } from '../lib/seo';
+import { isConfirmedMissing, readPrerenderedPage, readPrerenderedSnapshot } from '../lib/seo';
+import { canonicalArtistName } from '../lib/artistPages';
 import { SITE_NAME, artistMeta } from '../lib/pageMeta';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
@@ -41,6 +42,7 @@ const ArtistPage = () => {
   const [songs, setSongs] = useState(() => readPrerenderedPage('artist', artistName) ?? []);
   const [translated, setTranslated] = useState(() => new Set((readPrerenderedPage('artist', artistName) ?? []).filter(song => song.hasTranslation).map(song => song.id)));
   const [collabs, setCollabs] = useState([]);
+  const [artistRow, setArtistRow] = useState(null);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(songs.length === 0);
 
@@ -51,12 +53,14 @@ const ArtistPage = () => {
     setLoading(!fallback);
     setLoadError(false);
     setCollabs([]);
+    setArtistRow(null);
     setFilter('all');
     songsByArtist(artistName).then(({ songs: found, artist, error }) => {
       if (cancelled) return;
       setSongs(error ? fallback ?? [] : found);
       setLoadError(Boolean(error));
       setLoading(false);
+      setArtistRow(artist ?? null);
       if (error || !found.length) return;
       // Two batched lookups for the whole page, never one per card.
       const ids = found.map(song => song.id);
@@ -74,17 +78,23 @@ const ArtistPage = () => {
     return () => { cancelled = true; };
   }, [user]);
 
+  // A prerendered page carries the build's decision (artistPages), so static and hydrated heads
+  // agree; otherwise apply the same rule to the loaded artist row and songs.
+  const snapshot = readPrerenderedSnapshot('artist', artistName);
+  const canonicalName = snapshot?.canonical ?? (artistRow ? canonicalArtistName(artistName, artistRow, songs) : artistName);
+  const head = artistMeta(artistName, snapshot?.alias ?? null);
+
   return (
     <div className="min-h-screen bg-slate-950 text-white">
       <Helmet>
-        <title>{artistMeta(artistName).title}</title>
-        <meta name="description" content={artistMeta(artistName).description} />
+        <title>{head.title}</title>
+        <meta name="description" content={head.description} />
         <meta property="og:site_name" content={SITE_NAME} />
-        <meta property="og:title" content={artistMeta(artistName).title} />
-        <meta name="twitter:title" content={artistMeta(artistName).title} />
-        <meta property="og:description" content={artistMeta(artistName).description} />
-        <meta name="twitter:description" content={artistMeta(artistName).description} />
-        <link rel="canonical" href={`${site.origin}/artist/${encodeURIComponent(artistName)}`} />
+        <meta property="og:title" content={head.title} />
+        <meta name="twitter:title" content={head.title} />
+        <meta property="og:description" content={head.description} />
+        <meta name="twitter:description" content={head.description} />
+        <link rel="canonical" href={`${site.origin}/artist/${encodeURIComponent(canonicalName)}`} />
         {/* Any URL can reach this route, so an artist with no songs must not be
             indexed as a thin near-duplicate of every other empty artist page. A failed
             fetch proves nothing, so it must not noindex a real artist. */}
