@@ -9,6 +9,8 @@ lerna-debug.log*
 
 node_modules
 dist
+# Fetched at build time (scripts/fetch-font.cjs); the font license forbids redistributing it.
+public/fonts/
 dist-ssr
 *.local
 

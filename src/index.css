@@ -5,6 +5,16 @@
   --font-display: "General Sans", system-ui, sans-serif;
 }
 
+/* Self-hosted by scripts/fetch-font.cjs and preloaded on the homepage. `block`, not `swap`: the
+   heading's first paint must already be in this font, or React's wider redraw is a later LCP. */
+@font-face {
+  font-family: 'General Sans';
+  src: url('/fonts/GeneralSans-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
 /* Theme color system */
 :root {
   --color-primary-rgb: 6 182 212; /* Default: Cyan */

@@ -95,7 +95,7 @@ async function fetchTable(table, select) {
  * `data-rh="true"` on the description lets Helmet replace ours rather than append
  * a second one once the app mounts.
  */
-function render(template, { title, description, canonical, ogImage, ogType, structuredData, body, noindex, duplicate, pageData }) {
+function render(template, { title, description, canonical, ogImage, ogType, structuredData, body, noindex, duplicate, pageData, preload = '' }) {
   // The manifest is keyed by canonical URL: a page canonical to another (a duplicate artist page)
   // is not a page of its own and must not overwrite the canonical page's entry.
   if (!noindex && !duplicate) publishedPages.set(canonical, fingerprint({ title, description, ogImage, ogType, structuredData, body, pageData }));
@@ -108,6 +108,7 @@ function render(template, { title, description, canonical, ogImage, ogType, stru
   );
 
   const head = [
+    preload,
     `<link rel="canonical" href="${esc(canonical)}" data-rh="true" />`,
     `<meta property="og:site_name" content="${esc(meta.SITE_NAME)}" data-rh="true" />`,
     `<meta property="og:title" content="${esc(title)}" data-rh="true" />`,
@@ -335,6 +336,8 @@ async function cataloguePages(template, songs) {
     title: data.documentTitle ?? meta.withSite(data.title), description: data.description,
     canonical: `${DOMAIN}${data.path}`, ogType: 'website', ogImage: `${DOMAIN}/logo.png`,
     structuredData, body: (key === 'home/1' ? homeWrap : wrap)(body), pageData: { type: 'catalogue', key, data },
+    // Only the homepage heading uses General Sans (scripts/fetch-font.cjs).
+    preload: key === 'home/1' ? '<link rel="preload" href="/fonts/GeneralSans-Bold.woff2" as="font" type="font/woff2" crossorigin />' : '',
   });
   const home = cataloguePage(catalogue, 'home');
   pages.set('index', makePage('home/1', {

@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { songPage, artistPage } = require('./prerender.cjs');
+const { songPage, artistPage, cataloguePages } = require('./prerender.cjs');
 
 // vite build copies the root index.html <head> into dist/index.html unchanged.
 const template = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
@@ -262,4 +262,13 @@ test('song pages paint the hero (the LCP) from the initial HTML, matching SongPa
   assert.doesNotMatch(noCover, /<img/);
   assert.match(noCover, /<div class="absolute inset-0 bg-slate-900"><\/div>/);
   assert.match(noCover, /lucide-music/);
+});
+
+test('only the homepage preloads the self-hosted heading font', async () => {
+  const song = { id: 1, slug: 'a', title_zh: '甲', artist_en: 'A', lyrics_chinese: '甲', created_at: '2026-01-01' };
+  const { pages } = await cataloguePages(template, [song]);
+  const preload = '<link rel="preload" href="/fonts/GeneralSans-Bold.woff2" as="font" type="font/woff2" crossorigin />';
+  assert.equal(pages.get('index').split(preload).length, 2);
+  assert.ok(!pages.get('songs').includes(preload));
+  assert.ok(!songPage(template, song).includes(preload));
 });

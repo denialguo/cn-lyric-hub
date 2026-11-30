@@ -14,6 +14,7 @@ CN Lyrics (formerly CN Lyric Hub): a place to read Chinese lyrics with per-chara
 - React 19 + Vite 6 + Tailwind v4 + react-router v7, on Vercel.
 - Supabase (Postgres + Auth + PostgREST). **No API server** — the browser calls PostgREST with the public anon key, so **RLS is the only authorization layer**. A `role === 'admin'` check in React is UX, not security.
 - `pinyin-pro` (pinyin), `chinese-conv` (`sify`/`tify`), `recharts`, `lucide-react`, `react-helmet-async`.
+- General Sans (homepage heading only) is self-hosted: `scripts/fetch-font.cjs` downloads it at build/dev time into gitignored `public/fonts/`. Its license forbids redistribution and this repo is public, so never commit font files.
 - `react-is` is a required Recharts peer. `.npmrc` sets `legacy-peer-deps=true`, so it must stay in package.json or Vercel builds fail.
 
 ## Where things live
