@@ -53,7 +53,7 @@ const Navbar = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         <Link to="/" className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="CN Lyrics home">
           <img src="/logo_inverse.svg" alt="" className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg logo-dark" />
-          <img src="/logo.png" alt="" className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg logo-light" />
+          <img src="/logo-72.png" width="36" height="36" alt="" className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg logo-light" />
           <span className="hidden min-[360px]:inline font-bold text-base sm:text-xl tracking-tight text-white whitespace-nowrap">CN Lyrics</span>
         </Link>
         <div className="flex shrink-0 items-center gap-1 sm:gap-3 relative" ref={panelRef}>

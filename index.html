@@ -2,19 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/logo.png" />
+    <!-- The 32px favicon, not the 1050px logo.png (481 KB) every page used to fetch. -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CN Lyrics: Chinese Lyrics with Pinyin</title>
     <!-- data-rh lets Helmet replace this instead of appending a second description tag -->
     <meta data-rh="true" name="description" content="Read Chinese song lyrics with character-by-character pinyin, Simplified/Traditional text, and English translations. Find songs by title or artist." />
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#020617" />
-    <!-- General Sans (Fontshare): homepage headline only. The CJK faces are lyric-font options; Google splits them by unicode-range, so only used glyphs download. -->
+    <!-- General Sans (Fontshare): homepage headline only. The CJK faces are lyric-font options; Google splits them by unicode-range, so only used glyphs download.
+         Both stylesheets load without blocking first paint (media="print" until loaded): the 146 KB CJK font CSS used to delay
+         every page's first paint by seconds on mobile, though only the homepage sample and an opted-in lyric font use it. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Long+Cang&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Long+Cang&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Long+Cang&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" /></noscript>
     <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
-    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@700&display=swap" />
+    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@700&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@700&display=swap" /></noscript>
     <meta name="google-site-verification" content="D7DcB0KWAesz4rE8251gfAYQn6y0uUfYEvxlmmLoZsQ" />
   </head>
   <body>

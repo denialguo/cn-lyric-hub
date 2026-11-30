@@ -11,7 +11,7 @@ const Footer = () => {
           <div className="max-w-sm">
             <div className="flex items-center gap-3 mb-3">
               <img src="/logo_inverse.svg" alt="CN Lyrics" className="w-8 h-8 rounded-lg logo-dark" />
-              <img src="/logo.png" alt="CN Lyrics" className="w-8 h-8 rounded-lg logo-light" />
+              <img src="/logo-72.png" width="36" height="36" alt="CN Lyrics" className="w-8 h-8 rounded-lg logo-light" />
               <span className="font-bold text-lg text-white">CN Lyrics</span>
             </div>
             <p className="text-sm text-slate-500 leading-relaxed">

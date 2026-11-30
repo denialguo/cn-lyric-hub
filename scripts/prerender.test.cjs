@@ -141,10 +141,23 @@ test('homepage has one WebSite node and the shell matches the shared metadata', 
   for (const [route, html] of pages) if (route !== 'index') assert.equal(ld(html).filter(d => d['@type'] === 'WebSite').length, 0);
 });
 
-test('favicon declares its real MIME type', () => {
+test('favicon declares its real MIME type and stays small', () => {
   const icon = template.match(/<link rel="icon"[^>]*>/)[0];
   assert.match(icon, /type="image\/png"/);
-  assert.match(icon, /href="\/logo\.png"/);
+  // Every page fetches it: it used to be the 1050px, 481 KB logo.png.
+  const file = path.join(__dirname, '..', 'public', icon.match(/href="\/([^"]+)"/)[1]);
+  const bytes = fs.readFileSync(file);
+  assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
+  assert.ok(bytes.length < 16 * 1024, `${file} is ${bytes.length} bytes`);
+});
+
+test('render-blocking third-party font CSS is loaded without blocking first paint', () => {
+  // The <noscript> fallbacks are meant to block: without JavaScript the onload swap never runs.
+  const head = template.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+  for (const link of head.match(/<link rel="stylesheet" href="https:[^>]*>/g)) {
+    assert.match(link, /media="print" onload="this\.media='all'"/, link);
+  }
+  assert.match(template, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com/);
 });
 
 test('no public source contains the old brand', () => {

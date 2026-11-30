@@ -13,6 +13,7 @@ import * as M from 'motion/react-m';
 import CommentsSection from '../components/CommentsSection';
 import Navbar from '../components/Navbar';
 import LyricLine from '../components/LyricLine';
+import VideoEmbed from '../components/VideoEmbed';
 import LineSidebar from '../components/LineSidebar';
 import RelatedSongs from '../components/RelatedSongs';
 import LineActions from '../components/LineActions';
@@ -394,7 +395,7 @@ const SongPage = () => {
       <div className="relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 to-slate-950 hero-gradient z-10 pointer-events-none" />
         {song.cover_url && !coverFailed ? (
-          <img src={song.cover_url} className="absolute inset-0 w-full h-full object-cover opacity-30 blur-xl scale-110" alt="" loading="lazy" decoding="async" onError={() => setCoverFailed(true)} />
+          <img src={song.cover_url} className="absolute inset-0 w-full h-full object-cover opacity-30 blur-xl scale-110" alt="" decoding="async" onError={() => setCoverFailed(true)} />
         ) : (
           <div className="absolute inset-0 bg-slate-900" />
         )}
@@ -620,7 +621,7 @@ const SongPage = () => {
         <div className="contents lg:block lg:order-2">
           <div className="contents lg:block lg:sticky lg:top-24 lg:space-y-6">
             {videoId && <div className="order-1 aspect-video bg-black rounded-xl overflow-hidden border border-slate-800">
-              <iframe className="w-full h-full" src={`https://www.youtube-nocookie.com/embed/${videoId}`} title={`${displayTitle} music video`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+              <VideoEmbed videoId={videoId} title={`${displayTitle} music video`} />
             </div>}
              <div className="order-3 bg-slate-900/50 p-6 rounded-2xl border border-slate-800">
                 <h4 className="font-bold text-white mb-4">Song Details</h4>
