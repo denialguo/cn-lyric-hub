@@ -29,6 +29,9 @@ import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
 import { repeatsOriginal, dedupeAdjacentEnglish } from '../lib/multilingual';
+import { songHeading } from '../lib/songHeading';
+import { coverSrc } from '../lib/covers';
+import { hasArtistPage } from '../lib/related';
 
 // Color swatches for the picker
 const colorSwatches = [
@@ -342,22 +345,10 @@ const SongPage = () => {
   const maxLines = Math.max(chineseLines.length, pinyinLines.length, englishLines.length);
   const lines = Array.from({ length: maxLines });
 
-  const rawTitle = song.title_zh || song.title_en || "";
-  const displayTitle = song.title_zh 
-    ? (scriptMode === 'traditional' ? tify(rawTitle) : sify(rawTitle))
-    : rawTitle;
-  const primaryArtist = song.artist_en || song.artist_zh || 'Unknown';
+  // Same text as the prerendered hero (scripts/prerender.cjs songHero), so both render at one size.
+  const { displayTitle, primaryArtist, displayArtist, showSecondaryArtist, heroArtists } = songHeading(song, scriptMode);
+  const heroCover = coverSrc(song.cover_url, 320);
   const seo = songMeta(song); // same templates as the prerender, so head tags agree
-  // Artists without a Chinese name leave empty slots ("康熙, "); drop them so no stray comma shows.
-  const artistZh = (song.artist_zh || '').split(',').map(name => name.trim()).filter(Boolean).join(', ');
-  const displayArtist = artistZh
-    ? (scriptMode === 'traditional' ? tify(artistZh) : sify(artistZh))
-    : '';
-  // Skip showing secondary name if it's essentially the same as primary
-  const showSecondaryArtist = displayArtist 
-    && song.artist_en 
-    && artistZh
-    && sify(song.artist_en) !== sify(artistZh);
 
 
   return (
@@ -392,16 +383,16 @@ const SongPage = () => {
       <Navbar />
 
       {/* HERO SECTION */}
-      <div className="relative overflow-hidden">
+      <div className="relative overflow-hidden" data-song-hero>
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 to-slate-950 hero-gradient z-10 pointer-events-none" />
         {song.cover_url && !coverFailed ? (
-          <img src={song.cover_url} className="absolute inset-0 w-full h-full object-cover opacity-30 blur-xl scale-110" alt="" decoding="async" onError={() => setCoverFailed(true)} />
+          <img src={heroCover} className="absolute inset-0 w-full h-full object-cover opacity-30 blur-xl scale-110" alt="" decoding="async" fetchPriority="high" onError={() => setCoverFailed(true)} />
         ) : (
           <div className="absolute inset-0 bg-slate-900" />
         )}
         <div className="relative z-20 px-6 py-8 md:py-12 w-full max-w-5xl mx-auto flex items-center gap-5 md:gap-8">
           {song.cover_url && !coverFailed ? (
-            <img src={song.cover_url} className="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10" alt={`Album cover for ${displayTitle} by ${primaryArtist}`} onError={() => setCoverFailed(true)} />
+            <img src={heroCover} className="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10" alt={`Album cover for ${displayTitle} by ${primaryArtist}`} onError={() => setCoverFailed(true)} />
           ) : (
             <div className="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
               <Music className="w-16 h-16 text-slate-600" />
@@ -413,11 +404,14 @@ const SongPage = () => {
               <p className="text-base sm:text-xl text-slate-400 font-medium mb-3 italic">{song.title_en}</p>
             )}
             <p className="text-base sm:text-xl font-medium">
-              {primaryArtist.split(',').map((artist, i, arr) => (
+              {heroArtists.map((artist, i, arr) => (
                 <span key={i}>
-                  <Link to={`/artist/${encodeURIComponent(artist.trim())}`} className="text-primary hover:underline transition-colors">
-                    {artist.trim()}
-                  </Link>
+                  {/* Placeholder credits ("Unknown") have no artist page to link to. */}
+                  {hasArtistPage(artist) ? (
+                    <Link to={`/artist/${encodeURIComponent(artist)}`} className="text-primary hover:underline transition-colors">
+                      {artist}
+                    </Link>
+                  ) : artist}
                   {i < arr.length - 1 && ', '}
                 </span>
               ))}

@@ -244,3 +244,22 @@ test('a Chinese-name artist page duplicating the English one points its canonica
   assert.deepEqual([...publishedPages.keys()], ['https://cnlyrics.app/artist/Faye%20Wong']);
   assert.match(JSON.parse(zh.match(/<script id="prerender-data" type="application\/json">([\s\S]*?)<\/script>/)[1]).canonical, /^Faye Wong$/);
 });
+
+test('song pages paint the hero (the LCP) from the initial HTML, matching SongPage', () => {
+  const cover = 'https://is1-ssl.mzstatic.com/image/thumb/Music3/v4/f5/ec/a.jpg/600x600bb.jpg';
+  const small = 'https://is1-ssl.mzstatic.com/image/thumb/Music3/v4/f5/ec/a.jpg/320x320bb.webp';
+  const hero = html => html.match(/<div class="relative overflow-hidden" data-song-hero>[\s\S]*?<\/p><\/div><\/div><\/div>/)?.[0] || '';
+
+  const withCover = hero(songPage(template, { slug: 'a', title_zh: '聽海', title_en: 'Listen to the Sea', artist_en: 'A-Mei, Unknown', artist_zh: '張惠妹', cover_url: cover }));
+  assert.match(withCover, new RegExp(`<img src="${small}" class="absolute inset-0[^"]*" alt="" decoding="async" fetchpriority="high">`));
+  assert.match(withCover, new RegExp(`<img src="${small}" class="w-24 h-24[^"]*" alt="Album cover for 听海 by A-Mei, Unknown">`));
+  // Same text as SongPage's default (Simplified) render; placeholder credits are not linked.
+  assert.match(withCover, /<h1 class="text-3xl md:text-5xl[^"]*">听海<\/h1>/);
+  assert.match(withCover, /<a [^>]*href="\/artist\/A-Mei">A-Mei<\/a>, <\/span><span>Unknown<\/span>/);
+  assert.match(withCover, /<span class="text-slate-300 text-sm ml-2">张惠妹<\/span>/);
+
+  const noCover = hero(songPage(template, { slug: 'b', title_zh: '乙', artist_en: 'B', cover_url: '' }));
+  assert.doesNotMatch(noCover, /<img/);
+  assert.match(noCover, /<div class="absolute inset-0 bg-slate-900"><\/div>/);
+  assert.match(noCover, /lucide-music/);
+});

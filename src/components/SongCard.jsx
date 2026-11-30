@@ -4,6 +4,7 @@ import { Heart, Music } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { coverSrc } from '../lib/covers';
 
 const SongCard = ({ song, initialLikeCount, initialIsLiked, hasTranslation = false }) => {
   const { user, ensureUser } = useAuth();
@@ -88,7 +89,7 @@ const SongCard = ({ song, initialLikeCount, initialIsLiked, hasTranslation = fal
     >
       <Link to={`/song/${song.slug}`} aria-label={`Read ${mainTitle}`} className="block aspect-square overflow-hidden relative">
         {song.cover_url && !coverFailed ? (
-          <img src={song.cover_url} alt={`Album cover for ${mainTitle} by ${artistString}`} loading="lazy" decoding="async" onError={() => setCoverFailed(true)} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+          <img src={coverSrc(song.cover_url, 400)} alt={`Album cover for ${mainTitle} by ${artistString}`} loading="lazy" decoding="async" onError={() => setCoverFailed(true)} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-900 flex flex-col items-center justify-center gap-3 transition-transform duration-700 group-hover:scale-110">
             <Music className="w-10 h-10 text-slate-600" />

@@ -34,7 +34,9 @@ const meta = require('../src/lib/pageMeta.js');
 const { repeatsOriginal } = require('../src/lib/multilingual.js');
 const { pickTrending, resolveCurated } = require('../src/lib/trending.js');
 const { rankPopular, collaborators } = require('../src/lib/artistHub.js');
-const { moreByArtist, relatedSongs, primaryArtistName, artistNames } = require('../src/lib/related.js');
+const { moreByArtist, relatedSongs, primaryArtistName, artistNames, hasArtistPage } = require('../src/lib/related.js');
+const { songHeading } = require('../src/lib/songHeading.js');
+const { coverSrc } = require('../src/lib/covers.js');
 const { artistPages } = require('../src/lib/artistPages.js');
 const { songBreadcrumbs } = require('../src/lib/seo.js');
 const DIST = './dist';
@@ -137,9 +139,41 @@ function relatedSection(heading, songs) {
     `</ul></section>`;
 }
 
+// lucide-react's Music icon, as SongPage renders it in the no-cover placeholder.
+const MUSIC_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-music w-16 h-16 text-slate-600" aria-hidden="true"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>';
+
+/**
+ * SongPage's hero, markup for markup. Its cover backdrop is the page's LCP: painted here, from
+ * the initial HTML, it no longer waits for the JS bundle. React then replaces it with an
+ * identical hero, which (not being larger) is not a new LCP candidate. The browser test checks
+ * both render at the same size; change one, change the other.
+ */
+function songHero(song) {
+  const { displayTitle, primaryArtist, displayArtist, showSecondaryArtist, heroArtists } = songHeading(song);
+  const cover = song.cover_url ? esc(coverSrc(song.cover_url, 320)) : '';
+  const artists = heroArtists.map((name, i) =>
+    `<span>${hasArtistPage(name) ? `<a class="text-primary hover:underline transition-colors" href="/artist/${esc(encodeURIComponent(name))}">${esc(name)}</a>` : esc(name)}` +
+    `${i < heroArtists.length - 1 ? ', ' : ''}</span>`).join('');
+  return (
+    `<div class="relative overflow-hidden" data-song-hero>` +
+    `<div class="absolute inset-0 bg-gradient-to-b from-slate-900/50 to-slate-950 hero-gradient z-10 pointer-events-none"></div>` +
+    (cover
+      ? `<img src="${cover}" class="absolute inset-0 w-full h-full object-cover opacity-30 blur-xl scale-110" alt="" decoding="async" fetchpriority="high">`
+      : `<div class="absolute inset-0 bg-slate-900"></div>`) +
+    `<div class="relative z-20 px-6 py-8 md:py-12 w-full max-w-5xl mx-auto flex items-center gap-5 md:gap-8">` +
+    (cover
+      ? `<img src="${cover}" class="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10" alt="${esc(`Album cover for ${displayTitle} by ${primaryArtist}`)}">`
+      : `<div class="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">${MUSIC_ICON}</div>`) +
+    `<div class="min-w-0 flex-1">` +
+    `<h1 class="text-3xl md:text-5xl font-black mb-2 tracking-tight text-white">${esc(displayTitle)}</h1>` +
+    (song.title_en && song.title_en !== song.title_zh ? `<p class="text-base sm:text-xl text-slate-400 font-medium mb-3 italic">${esc(song.title_en)}</p>` : '') +
+    `<p class="text-base sm:text-xl font-medium">${artists}` +
+    (showSecondaryArtist ? `<span class="text-slate-300 text-sm ml-2">${esc(displayArtist)}</span>` : '') +
+    `</p></div></div></div>`
+  );
+}
+
 function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
-  const artist = song.artist_en || song.artist_zh || 'Unknown';
-  const displayTitle = song.title_zh || song.title_en || 'Untitled';
 
   const lines = [];
   const count = Math.max(chineseLines.length, pinyinLines.length, englishLines.length);
@@ -160,12 +194,10 @@ function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
 
   return (
     `<div class="min-h-screen bg-slate-950 text-white">` +
+    // Holds the hero where it sits under the app's 64px navbar, so it doesn't jump on mount.
+    `<div class="border-b border-white/5" aria-hidden="true"><div class="h-16"></div></div>` +
+    songHero(song) +
     `<main class="max-w-5xl mx-auto px-6 py-12">` +
-    `<h1 class="text-4xl font-black mb-2">${esc(displayTitle)}</h1>` +
-    (song.title_en && song.title_en !== song.title_zh
-      ? `<p class="text-2xl text-slate-400 italic mb-2">${esc(song.title_en)}</p>`
-      : '') +
-    `<p class="text-2xl text-primary mb-8">${esc(artist)}</p>` +
     (song.year ? `<p class="text-sm text-slate-500 mb-6">Released ${esc(song.year)}</p>` : '') +
     `<div class="space-y-4">${lines.join('')}</div>` +
     // overflow-wrap: long source URLs in bios/credits otherwise force horizontal scroll on mobile.
@@ -290,18 +322,25 @@ async function cataloguePages(template, songs) {
   const catalogue = buildCatalogue(songs);
   const pages = new Map();
   const wrap = body => `<div class="min-h-screen bg-slate-950 text-slate-200"><main class="max-w-6xl mx-auto px-6 py-12">${body}</main></div>`;
+  // The homepage heading is its LCP. Same wrapper, spacer and markup as HomePage's intro, so it
+  // paints from the HTML and React's identical heading isn't a larger, later LCP candidate.
+  const homeWrap = body => `<div class="home-page min-h-screen bg-slate-950 text-slate-200 relative">` +
+    `<div class="border-b border-white/5" aria-hidden="true"><div class="h-16"></div></div>` +
+    `<main class="max-w-7xl mx-auto px-4 sm:px-6 pb-12">` +
+    `<section class="home-intro" aria-labelledby="home-heading"><div class="min-w-0">` +
+    `<h1 id="home-heading" class="home-heading">Find a song.<br>Follow every word.</h1>` +
+    `<p class="home-description">Read Chinese lyrics with pinyin and English translations.</p>` +
+    `</div></section>${body}</main></div>`;
   const makePage = (key, data, body, structuredData = []) => render(template, {
     title: data.documentTitle ?? meta.withSite(data.title), description: data.description,
     canonical: `${DOMAIN}${data.path}`, ogType: 'website', ogImage: `${DOMAIN}/logo.png`,
-    structuredData, body: wrap(body), pageData: { type: 'catalogue', key, data },
+    structuredData, body: (key === 'home/1' ? homeWrap : wrap)(body), pageData: { type: 'catalogue', key, data },
   });
   const home = cataloguePage(catalogue, 'home');
   pages.set('index', makePage('home/1', {
     documentTitle: meta.HOME_TITLE, path: '/', description: meta.HOME_DESCRIPTION,
     ...home,
-  }, '<h1 class="text-4xl font-bold text-white mb-4">Find a song. Follow every word.</h1>' +
-    '<p class="text-slate-400 mb-8">Read Chinese lyrics with pinyin and English translations.</p>' +
-    '<section aria-labelledby="catalogue-heading"><h2 id="catalogue-heading" class="text-2xl font-semibold text-white mb-3">Explore the catalogue</h2>' +
+  }, '<section aria-labelledby="catalogue-heading"><h2 id="catalogue-heading" class="text-2xl font-semibold text-white mb-3">Explore the catalogue</h2>' +
     catalogueNav() + trendingLinks(songs) + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-10">' +
     '<div><h3 class="text-lg font-semibold mb-2">Songs to explore</h3>' + catalogueLinks(home.songs) + '</div>' +
     '<div><h3 class="text-lg font-semibold mb-2">Artists to explore</h3>' + catalogueLinks(home.artists) + '</div></div></section>',

@@ -221,14 +221,25 @@ test('rendered public pages survive failed requests without hiding content or ad
             }
           }
           if (type === 'song' && mode === 'abort') {
-            await page.setViewportSize({ width: 390, height: 844 });
-            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long source URLs must wrap on mobile after React mounts');
-            const staticContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
-            try {
-              const staticPage = await staticContext.newPage();
-              await staticPage.goto(origin + route);
-              assert.ok(await staticPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long source URLs must wrap in the initial HTML');
-            } finally { await staticContext.close(); }
+            // The prerendered hero holds the LCP image. React's hero must not be larger (a new,
+            // later LCP) or moved (a visible jump), so both render at one size and position.
+            const heroBox = target => target.locator('[data-song-hero]').evaluate(node => {
+              const { width, height, top } = node.getBoundingClientRect();
+              return [width, height, top].map(Math.round);
+            });
+            for (const width of [1280, 390]) {
+              await page.setViewportSize({ width, height: 844 });
+              const staticContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width, height: 844 } });
+              try {
+                const staticPage = await staticContext.newPage();
+                await staticPage.goto(origin + route);
+                assert.deepEqual(await heroBox(staticPage), await heroBox(page), `hero box at ${width}px`);
+                if (width === 390) {
+                  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long source URLs must wrap on mobile after React mounts');
+                  assert.ok(await staticPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long source URLs must wrap in the initial HTML');
+                }
+              } finally { await staticContext.close(); }
+            }
           }
           assert.ok(requests > 0, 'The rendered app must actually attempt its API request');
           assert.deepEqual(errors, []);

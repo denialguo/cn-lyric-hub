@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabaseClient';
 import { User, Save, ArrowLeft, Camera, Music, Clock, AtSign, Loader2, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
 import { isRealAccount } from '../lib/identity';
+import { coverSrc } from '../lib/covers';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -377,7 +378,7 @@ const ProfilePage = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             {mySongs.map(song => (
                                 <div key={song.id} onClick={() => navigate(`/song/${song.slug}`)} className="flex items-center gap-4 p-3 bg-slate-950/50 rounded-xl border border-slate-800 hover:border-slate-600 cursor-pointer transition-colors group">
-                                    <img src={song.cover_url || "/default-cover.png"} className="w-12 h-12 rounded-lg object-cover" alt={`Album cover for ${song.title_zh || song.title_en || 'Untitled'}`} />
+                                    <img src={coverSrc(song.cover_url, 160) || "/default-cover.png"} className="w-12 h-12 rounded-lg object-cover" alt={`Album cover for ${song.title_zh || song.title_en || 'Untitled'}`} />
                                     <div className="overflow-hidden">
                                         <h4 className="text-white font-bold truncate group-hover:text-primary transition-colors">{song.title_zh || song.title_en}</h4>
                                         <p className="text-xs text-slate-500 truncate">{song.artist_en}</p>
@@ -403,7 +404,7 @@ const ProfilePage = () => {
                             {mySubmissions.map(sub => (
                                 <div key={sub.id} className="flex justify-between items-center p-4 bg-slate-950/50 rounded-xl border border-slate-800">
                                     <div className="flex items-center gap-3">
-                                        <img alt="" src={sub.cover_url} className="w-10 h-10 rounded-lg object-cover opacity-50" />
+                                        <img alt="" src={coverSrc(sub.cover_url, 160)} className="w-10 h-10 rounded-lg object-cover opacity-50" />
                                         <div>
                                             <h4 className="text-slate-300 font-medium text-sm">{sub.title_zh || sub.title_en}</h4>
                                             <div className="mt-1">

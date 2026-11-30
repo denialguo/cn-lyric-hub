@@ -33,7 +33,7 @@ CN Lyrics (formerly CN Lyric Hub): a place to read Chinese lyrics with per-chara
 - `songs.submitted_by` / `last_edited_by` are free-text display names, not usernames.
 - `lyrics_chinese` is a legacy name: it holds the **original performed lyric in any language**. `lyrics_pinyin` is pronunciation help; `lyrics_english` is the English rendering. A line originally sung in English is stored identically in both original and English columns; the UI shows it once (`src/lib/multilingual.js`).
 - Lyrics are **three parallel newline-delimited columns** (`lyrics_chinese`, `lyrics_pinyin`, `lyrics_english`); line N of each is the same line. Postgres doesn't enforce equal line counts — the app does.
-- `cover_url` is `''` when missing, **never NULL** (`cover_url.neq.""` filters depend on it). Covers are hotlinked from Apple; `SongCard` falls back on `onError`.
+- `cover_url` is `''` when missing, **never NULL** (`cover_url.neq.""` filters depend on it). Covers are hotlinked from Apple (stored as `600x600bb.jpg`, used for og:image); `<img>` tags request a display-sized WebP via `coverSrc(url, size)` (`src/lib/covers.js`). `SongCard` falls back on `onError`.
 - `line_comments`, `comment_votes`, `comment_likes` FK to `line_comments`, not `comments`. `comments` (song-level) has no `line_index`.
 - Line contributions (`line_translations`, `line_comments`) store `original_line`; a trigger rejects rows whose text doesn't match the live lyric line. Compare stored text, never the user's display script.
 - `song_revisions` is written only by the `songs_snapshot` trigger (content columns only — cover/year backfills write none). Clients are read-only.
@@ -72,6 +72,7 @@ CN Lyrics (formerly CN Lyric Hub): a place to read Chinese lyrics with per-chara
 3. Artist filenames use the **raw** name, not `encodeURIComponent` (servers decode the path before matching files).
 4. SPA fallback: `vercel.json` rewrites only app routes to `/app-shell` (the untouched Vite template prerender writes as `app-shell.html`). `cleanUrls` serves files extensionless, so a rewrite to `*.html` 404s; never rewrite to `/` or `/index` (the prerendered homepage, canonical `/`). Bogus paths must stay real 404s.
 - The static HTML and sitemap are a build-time snapshot of the DB. `.github/workflows/publish.yml` rebuilds production (batched, every 2h, 20-min quiet period) when `dist/build-info.json` no longer matches the DB; it needs the `VERCEL_DEPLOY_HOOK_URL` secret (a Vercel deploy hook on `main`). Sitemap `lastmod` = last `song_revisions` entry, else `created_at`.
+- The app replaces (not hydrates) the prerendered DOM, so anything React paints larger becomes a later LCP. The static song hero (`songHero`) and homepage intro mirror `SongPage`/`HomePage` markup and text (`songHeading`); `tests/seo.browser.test.mjs` checks the hero box matches. Change both together.
 - New page route → add it to `STATIC_ROUTES` in `prerender.cjs` **and** `generate-sitemap.cjs`.
 - Prerender and sitemap errors fail the build. Missing Supabase settings also fail `npm run build`, production mode and Vercel; only standalone local prerender may skip without settings. Both use `scripts/build-fetch.cjs` retries.
 - A full corpus import (~49,760 files) would exceed the 50,000-URL single-sitemap limit.
