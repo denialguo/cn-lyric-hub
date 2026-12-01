@@ -15,7 +15,6 @@ import { useDemoClock } from '../hooks/useDemoClock';
 import { isAdmin } from '../lib/identity';
 import { readJson, writeJson } from '../lib/storage';
 import { youtubeId } from '../lib/youtube';
-import { dedupeAdjacentEnglish } from '../lib/multilingual';
 import { activeLine, stampLine, nudgeLine, nextUnstamped, cuesToJson, formatTime, applyOffset, clampOffset, markManual, lineStatus, nextReviewLine, reviewCounts, parseDraft, draftToJson, buildTimingRow, rowToPlayback } from '../lib/timing';
 import { DEMO_SLUG, DEMO_SONG, DEMO_DURATION, loadCues, saveCues, loadReviewState, saveReviewState } from '../lib/timingData';
 import { songTiming, saveSongTiming } from '../lib/queries';
@@ -258,7 +257,7 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
   const convert = text => scriptMode === 'traditional' ? tify(text) : sify(text);
   const zhLines = convert(song.lyrics_chinese || '').split('\n');
   const pyLines = (song.lyrics_pinyin || '').split('\n');
-  const enLines = dedupeAdjacentEnglish((song.lyrics_english || '').split('\n'));
+  const enLines = (song.lyrics_english || '').split('\n');
   const count = Math.max(zhLines.length, pyLines.length, enLines.length);
   const centered = prefs.align === 'center';
   const focus = prefs.layout === 'focus';

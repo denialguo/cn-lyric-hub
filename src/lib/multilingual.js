@@ -18,17 +18,3 @@ const PLAIN_ENGLISH = /^[\x20-\x7E\u2018\u2019\u201C\u201D\u2013\u2014\u2026]+$/
 export const isPlainEnglishLine = text =>
   typeof text === 'string' && PLAIN_ENGLISH.test(text.trim()) && /[A-Za-z]/.test(text);
 
-/**
- * Display-only dedupe: for each run of consecutive rows with the same nonempty English,
- * keep it on the first row and blank the rest. A row with no English (blank separator or
- * missing translation) ends the run, so a repeat in a later section still shows.
- */
-export function dedupeAdjacentEnglish(english) {
-  let previous = '';
-  return english.map(text => {
-    const key = text.trim();
-    const repeat = key !== '' && key === previous;
-    previous = key;
-    return repeat ? '' : text;
-  });
-}

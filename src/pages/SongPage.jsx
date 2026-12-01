@@ -28,7 +28,7 @@ import { isAdmin } from '../lib/identity';
 import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
-import { repeatsOriginal, dedupeAdjacentEnglish } from '../lib/multilingual';
+import { repeatsOriginal } from '../lib/multilingual';
 import { songHeading } from '../lib/songHeading';
 import { coverSrc } from '../lib/covers';
 import { hasArtistPage } from '../lib/related';
@@ -559,12 +559,10 @@ const SongPage = () => {
            <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={fontSettings.roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
             {(() => {
               const effective = lines.map((_, i) => selectedLineTranslation(customTranslations[i], canonicalLines[i]) ?? (englishLines[i] || ""));
-              // Identical adjacent English shows once; hide the repeat but keep every Chinese line.
-              const shown = dedupeAdjacentEnglish(effective);
               return lines.map((_, index) => {
               const line = chineseLines[index] || ""; 
               const py = pinyinLines[index] || ""; 
-              const activeTranslation = shown[index];
+              const activeTranslation = effective[index];
 
               if (!line.trim() && !activeTranslation.trim()) return <div key={index} className="h-6"></div>;
 

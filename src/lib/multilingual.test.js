@@ -20,9 +20,3 @@ test('only clearly English lines count as plain English', () => {
   for (const line of ['我真的特别爱你 baby', 'wǒ ài nǐ', 'café', '...', '123', '', '  ', 'さよなら']) assert.equal(isPlainEnglishLine(line), false, line);
 });
 
-test('dedupeAdjacentEnglish', async () => {
-  const { dedupeAdjacentEnglish: d } = await import('./multilingual.js');
-  assert.deepEqual(d(['a', 'a', 'a', 'b', 'a']), ['a', '', '', 'b', 'a']);
-  assert.deepEqual(d(['a', '', 'a']), ['a', '', 'a']);
-  assert.deepEqual(d(['', '', 'a ', 'a']), ['', '', 'a ', '']);
-});
