@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext';
 import { lineCopyText, buildLineHash } from '../lib/lineLinks';
 import { useSpeechVoice, speak } from '../lib/speech';
 import { isChinese } from '../utils/lyrics';
+import { trackFeature } from '../lib/analytics';
 
 const item = 'flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm text-slate-200 hover:bg-slate-800 focus:bg-slate-800 outline-none';
 
@@ -11,7 +12,7 @@ const item = 'flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm tex
 function HearLine({ text, cantonese }) {
   const voice = useSpeechVoice(cantonese ? 'cantonese' : 'mandarin');
   if (!voice || ![...text].some(isChinese)) return null; // a Chinese voice can't read an English line
-  return <button type="button" className={item} onClick={() => speak(text, voice)}><Volume2 size={14} aria-hidden="true" /> Hear line{cantonese ? ' in Cantonese' : ''} <span className="ml-auto text-xs text-slate-500">synthetic voice</span></button>;
+  return <button type="button" className={item} onClick={() => { speak(text, voice); trackFeature('hear_line', { cantonese: Boolean(cantonese) }); }}><Volume2 size={14} aria-hidden="true" /> Hear line{cantonese ? ' in Cantonese' : ''} <span className="ml-auto text-xs text-slate-500">synthetic voice</span></button>;
 }
 
 /** Per-line share menu: copy the text, copy a deep link, or open the share card. Lives outside the line's own button. */

@@ -56,12 +56,18 @@ test('pinyin can be limited to characters above an HSK level', { timeout: 180_00
         const readings = n => line(n).locator('rt').allInnerTexts();
         assert.equal((await readings(0)).length, 8, 'Every character has pinyin by default');
 
-        const limit = page.getByRole('combobox', { name: /^for/ });
+        await page.locator('summary', { hasText: 'Study tools' }).click();
+        const limit = page.getByRole('combobox', { name: /^Show pinyin for/ });
         await limit.focus();
         await limit.selectOption('1');
         await page.waitForFunction(() => document.querySelectorAll('[data-lyric-index="0"] rt').length === 1);
         assert.deepEqual(await readings(0), ['shēn']);
         assert.deepEqual(await readings(1), ['liàng', 'dài', 'biǎo', 'xīn']);
+        // Adoption events reach the cookieless analytics queue with enum values only.
+        const events = await page.evaluate(() => (window.vaq || []).filter(([type]) => type === 'event').map(([, event]) => event));
+        // details fires toggle asynchronously, so order isn't fixed.
+        assert.deepEqual(events.map(event => event.name).sort(), ['pinyin_level', 'study_tools'], JSON.stringify(events));
+        assert.deepEqual(events.find(event => event.name === 'pinyin_level').data, { level: 1 });
 
         // Reveal shows every reading on that line only; hiding restores the limit.
         await page.getByRole('button', { name: 'Reveal hints for line 1' }).click();
@@ -73,14 +79,14 @@ test('pinyin can be limited to characters above an HSK level', { timeout: 180_00
         // The preference survives a reload.
         await limit.selectOption('3');
         await page.reload({ waitUntil: 'networkidle' });
+        await page.locator('summary', { hasText: 'Study tools' }).click();
         await page.waitForFunction(() => document.querySelectorAll('[data-lyric-index] rt').length === 0);
         assert.equal(await limit.inputValue(), '3');
         await page.getByRole('button', { name: 'Reveal hints for line 2' }).waitFor();
 
-        // Turning pinyin off hides the level choice; every line can still be revealed.
+        // Turning pinyin off hides every reading; the level choice waits in Study tools.
         await page.getByRole('checkbox', { name: 'Show pinyin' }).uncheck();
-        assert.equal(await limit.count(), 0);
-        await limit.waitFor({ state: 'detached' });
+        assert.equal((await readings(0)).length, 0);
         await page.getByRole('checkbox', { name: 'Show pinyin' }).check();
         await limit.selectOption('0');
         await page.waitForFunction(() => document.querySelectorAll('[data-lyric-index="0"] rt').length === 8);

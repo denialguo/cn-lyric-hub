@@ -4,6 +4,7 @@ import { sify, tify } from 'chinese-conv';
 import { safeIsolatedReading } from '../lib/tones';
 import { pinyinGuide } from '../lib/pinyinGuide';
 import { useSpeechVoice, speak } from '../lib/speech';
+import { trackFeature } from '../lib/analytics';
 
 /** "How to read the pinyin": only the spellings this song uses that people tend to misread. */
 export default function PinyinGuide({ chinese, pinyin, scriptMode }) {
@@ -22,7 +23,7 @@ export default function PinyinGuide({ chinese, pinyin, scriptMode }) {
   if (!tips.length) return null;
   const show = char => scriptMode === 'traditional' ? tify(char) : sify(char);
   return (
-    <details className="group max-w-prose text-sm text-slate-300">
+    <details onToggle={event => event.currentTarget.open && trackFeature('pinyin_guide')} className="group max-w-prose text-sm text-slate-300">
       <summary className="inline-flex min-h-11 cursor-pointer items-center text-slate-400 hover:text-primary">How to read the pinyin in this song</summary>
       <ul className="mt-1 space-y-3">
         {tips.map(tip => (

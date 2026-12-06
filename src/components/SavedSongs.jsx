@@ -7,6 +7,7 @@ import { toggleSavedSong } from '../lib/savedSongs';
 import { useToast } from '../context/ToastContext';
 import { useTheme } from '../context/ThemeContext';
 import Dialog from './Dialog';
+import { trackFeature } from '../lib/analytics';
 
 const Notebook = lazy(() => import('./Notebook'));
 
@@ -17,7 +18,7 @@ export function SaveSongButton({ song }) {
   return <button type="button" aria-pressed={saved} onClick={() => {
     const result = toggleSavedSong(song);
     if (result.error) toast.error(result.error);
-    else toast.success(result.saved ? 'Saved on this browser' : 'Song removed from saved songs');
+    else { toast.success(result.saved ? 'Saved on this browser' : 'Song removed from saved songs'); if (result.saved) trackFeature('save_song'); }
   }} className="inline-flex min-h-11 items-center gap-2 text-xs text-slate-400 hover:text-primary">
     {saved ? <Check size={15} aria-hidden="true" /> : <Bookmark size={15} aria-hidden="true" />}
     {saved ? 'Saved song' : 'Save song'}

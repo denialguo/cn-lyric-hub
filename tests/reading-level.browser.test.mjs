@@ -116,6 +116,8 @@ test('reading level: song details and easiest-first browsing', { timeout: 180_00
       const url = new URL(page.url());
       assert.equal(url.searchParams.get('level'), '4');
       assert.equal(url.searchParams.get('topic'), 'Nostalgia');
+      // The heading changes before the new page of results lands; wait for the filtered grid.
+      await page.waitForFunction(() => !document.querySelector('main .grid')?.innerText.includes('三'));
       const topical = await page.locator('main .grid').first().innerText();
       assert.ok(topical.indexOf('一') < topical.indexOf('二') && topical.indexOf('二') < topical.indexOf('四'));
       assert.ok(!topical.includes('三'), 'Topic still filters');

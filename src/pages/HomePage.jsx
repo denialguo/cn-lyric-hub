@@ -24,6 +24,7 @@ import { listSongs, randomSongSlug, trendingSongs, recentlyActiveSongs, classicS
 import { levelLabel, READING_LEVELS } from '../lib/readingLevelLabels';
 import { readString, writeString } from '../lib/storage';
 import { SITE_NAME, HOME_TITLE, HOME_DESCRIPTION, websiteJsonLd } from '../lib/pageMeta';
+import { trackFeature } from '../lib/analytics';
 
 const PAGE_SIZE = 36;
 
@@ -171,6 +172,7 @@ const HomePage = () => {
       if (result.error) setLoadError(true);
       setSongs(result.songs);
       setHasMore(result.hasMore);
+      if (debouncedQuery && result.meaning) trackFeature('search_meaning');
       setSearchInfo(debouncedQuery ? { artists: result.artists || [], suggestion: result.suggestion || null, fuzzy: Boolean(result.fuzzy), meaning: Boolean(result.meaning) } : { artists: [], suggestion: null, fuzzy: false, meaning: false });
       if (debouncedQuery && page === 0 && !result.error && result.songs.length === 0 && !result.artists?.length) saveMissing(debouncedQuery);
       setLoading(false);

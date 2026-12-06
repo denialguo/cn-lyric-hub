@@ -89,6 +89,13 @@ test('a song video poster paints from the prerendered HTML in the same box React
         // Lyrics stay readable without JavaScript, below the poster on phones.
         await still.page.getByText('月亮代表我的心').waitFor();
         assert.ok(await still.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        // Singers come for the words: on a 390×844 phone the first lyric starts above the fold, under the
+        // video, with learner tools folded away (they were 874px down before Study tools existed).
+        if (width === 390) {
+          const top = await live.page.locator('[data-lyric-index="0"]').evaluate(node => node.getBoundingClientRect().top);
+          assert.ok(top < 844, `first lyric at ${Math.round(top)}px`);
+          assert.ok(await live.page.evaluate(() => [...document.querySelectorAll('button, a, summary')].every(node => { const r = node.getBoundingClientRect(); return !r.width || (r.left >= 0 && r.right <= innerWidth); })), 'No control hangs off-screen');
+        }
       } finally { await still.context.close(); await live.context.close(); }
     });
   }

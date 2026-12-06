@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Play } from 'lucide-react';
 import { videoPosterFrame, videoPosterImage, videoPosterUrl } from '../lib/youtube';
 import ListeningPlayer from './ListeningPlayer';
+import { trackFeature } from '../lib/analytics';
 
 /**
  * YouTube player behind a thumbnail. The embed pulls ~3.6 MB of player script (about 930 KB over
@@ -15,7 +16,7 @@ export default function VideoEmbed({ videoId, title }) {
     return <ListeningPlayer key={`${videoId}:${attempt}`} videoId={videoId} title={title} onRetry={() => setAttempt(value => value + 1)} />;
   }
   return (
-    <button type="button" onClick={() => setPlaying(videoId)} aria-label={`Play ${title}`}
+    <button type="button" onClick={() => { setPlaying(videoId); trackFeature('video_play'); }} aria-label={`Play ${title}`}
       className={`${videoPosterFrame} focus-visible:outline-2 focus-visible:outline-primary`}>
       <img src={videoPosterUrl(videoId)} alt="" width="480" height="360" decoding="async"
         className={`${videoPosterImage} group-hover:opacity-100 transition-opacity`} />

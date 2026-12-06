@@ -2,7 +2,7 @@ import site from '../lib/site.json';
 import { selectedLineTranslation, matchesLine } from '../lib/lineAnchors';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { Music, Info, Type, Plus, Minus, RotateCcw, ArrowUp, X } from 'lucide-react';
+import { Music, Info, Type, Plus, Minus, RotateCcw, ArrowUp, X, ChevronDown } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { tify, sify } from 'chinese-conv'; 
 import { useAuth } from '../context/AuthContext';
@@ -41,6 +41,7 @@ import { coverSrc } from '../lib/covers';
 import { hasArtistPage } from '../lib/related';
 import TonePractice from '../components/TonePractice';
 import PinyinGuide from '../components/PinyinGuide';
+import { trackFeature } from '../lib/analytics';
 // Below the fold and carries the HSK table, so it loads after the lyrics.
 const ReadingLevel = React.lazy(() => import('../components/ReadingLevel'));
 
@@ -475,7 +476,7 @@ const SongPage = () => {
                       <Type className="w-3 h-3" /> Appearance
                     </button>
                     {!appearanceSeen && !showSettings && (
-                      <span className="relative block">
+                      <span className="relative hidden sm:block">
                       <M.span
                         aria-hidden="true"
                         initial={{ opacity: 0, y: -4 }}
@@ -577,47 +578,52 @@ const SongPage = () => {
                  </div>
 
                  <SaveSongButton song={song} />
-                 <SongPrint pronunciationLabel={pronunciation.label} slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
                  <SelectionLookup pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={(term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || ''))} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
-                 {pronunciation.mode !== 'jyutping' && <TonePractice chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
-                 {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
-                   <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>
-                 )}
-                 <button onClick={() => navigate(`/edit/${song.id}`)} className="min-h-11 text-xs text-slate-400 hover:text-primary ml-2">Suggest Edit</button>
              </div>
            </div>
-           
-           <div className="mb-3 space-y-2">
-             <label className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
-               Pronunciation
-               <select value={pronunciation.mode} onChange={event => pronunciation.choose(event.target.value)} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                 <option value="pinyin">Mandarin pinyin</option>
-                 <option value="jyutping">Cantonese Jyutping</option>
-               </select>
-             </label>
-             {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
-             {pronunciation.error && <p role="alert" className="text-sm text-rose-300">Couldn’t load Jyutping. Choose Mandarin pinyin to keep reading with pronunciation.</p>}
-             {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="max-w-prose text-xs text-slate-400">Jyutping uses tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
-             {pronunciation.mode === 'pinyin' && <PinyinGuide chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
-           </div>
+
+           {/* Learner tools stay one tap away so phones reach the lyrics first. */}
+           <details onToggle={event => event.currentTarget.open && trackFeature('study_tools')} className="group/tools rounded-xl border border-slate-800 text-sm text-slate-300">
+             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-slate-400 hover:text-slate-200 [&::-webkit-details-marker]:hidden">
+               <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open/tools:rotate-180" /> Study tools
+               {(pronunciation.mode === 'jyutping' || hints.pinyinAbove > 0) && <span className="text-xs text-primary">{[pronunciation.mode === 'jyutping' && 'Jyutping', hints.pinyinAbove > 0 && `${pronunciation.label} for HSK ${hints.pinyinAbove + 1}+`].filter(Boolean).join(' · ')}</span>}
+             </summary>
+             <div className="space-y-3 border-t border-slate-800 p-3">
+               <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                 Pronunciation
+                 <select value={pronunciation.mode} onChange={event => { pronunciation.choose(event.target.value); trackFeature('pronunciation', { mode: event.target.value }); }} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                   <option value="pinyin">Mandarin pinyin</option>
+                   <option value="jyutping">Cantonese Jyutping</option>
+                 </select>
+               </label>
+               {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="max-w-prose text-xs text-slate-400">Jyutping uses tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
+               <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                 Show {pronunciation.label} for
+                 <select value={hints.pinyinAbove} onChange={event => { setHints(previous => ({ ...previous, pinyinAbove: Number(event.target.value) })); trackFeature('pinyin_level', { level: Number(event.target.value) }); }} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                   <option value={0}>all characters</option>
+                   {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>HSK {level + 1}+ characters</option>)}
+                 </select>
+               </label>
+               {pronunciation.mode === 'pinyin' && <PinyinGuide chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
+               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                 {pronunciation.mode !== 'jyutping' && <TonePractice chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
+                 <SongPrint pronunciationLabel={pronunciation.label} slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
+                 {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
+                   <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary">Karaoke</Link>
+                 )}
+                 <button onClick={() => navigate(`/edit/${song.id}`)} className="min-h-11 text-xs text-slate-400 hover:text-primary">Suggest Edit</button>
+               </div>
+             </div>
+           </details>
+           {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
+           {pronunciation.error && <div role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-rose-300"><p>Couldn’t load Jyutping.</p><button type="button" onClick={() => pronunciation.choose('pinyin')} className="min-h-11 text-primary hover:underline">Use Mandarin pinyin</button></div>}
            <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
              <legend className="sr-only">Reading hints</legend>
-             <span className="inline-flex flex-wrap items-center gap-x-2">
-               <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
-                 <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
-                 Show {pronunciation.label}
-               </label>
-               {hints.pinyin && (
-                 <label className="inline-flex min-h-11 items-center gap-2">
-                   for
-                   <select value={hints.pinyinAbove} onChange={event => setHints(previous => ({ ...previous, pinyinAbove: Number(event.target.value) }))} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                     <option value={0}>all characters</option>
-                     {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>HSK {level + 1}+ characters</option>)}
-                   </select>
-                 </label>
-               )}
-             </span>
+             <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
+               <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
+               Show {pronunciation.label}
+             </label>
              {englishLines.some((line, i) => line.trim() && !repeatsOriginal(canonicalLines[i], line)) && (
                <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
                  <input type="checkbox" checked={hints.english} onChange={event => setHints(previous => ({ ...previous, english: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
@@ -656,7 +662,7 @@ const SongPage = () => {
                   />
                   {(((!hints.pinyin || pinyinFor) && [...line].some(char => isChinese(char) && !(hints.pinyin && pinyinFor(char)))) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
                     <button type="button" aria-label={`${revealedLines.has(index) ? 'Hide' : 'Reveal'} hints for line ${index + 1}`} aria-expanded={revealedLines.has(index)}
-                      onClick={() => setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; })}
+                      onClick={() => { trackFeature('reveal_hints'); setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; }); }}
                       className="ml-4 min-h-11 px-2 text-xs text-slate-400 hover:text-primary">
                       {revealedLines.has(index) ? 'Hide hints' : 'Reveal hints'}
                     </button>

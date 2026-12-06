@@ -63,6 +63,7 @@ test('tone practice', { timeout: 120_000 }, async t => {
   await t.test('a full keyboard round at 390px with rotating voices', async () => {
     const { context, page, errors } = await open([{ name: 'A', lang: 'zh-CN', localService: true }, { name: 'B', lang: 'zh-TW', localService: true }], 390);
     try {
+      await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
       await page.getByRole('button', { name: 'Tone practice' }).click();
       const dialog = page.getByRole('dialog', { name: 'Tone practice' });
       await dialog.getByText(/Sound 1 of 10/).waitFor();
@@ -105,6 +106,7 @@ test('tone practice', { timeout: 120_000 }, async t => {
   await t.test('no Mandarin voice: no button; Jyutping mode hides it', async () => {
     const { context, page, errors } = await open([{ name: 'HK', lang: 'zh-HK', localService: true }], 1280);
     try {
+      await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
       await page.getByRole('button', { name: 'Print lyrics' }).waitFor();
       assert.equal(await page.getByRole('button', { name: 'Tone practice' }).count(), 0);
       assert.deepEqual(errors, []);

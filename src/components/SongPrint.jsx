@@ -4,6 +4,7 @@ import { Printer } from 'lucide-react';
 import Dialog from './Dialog';
 import { studySheetLines } from '../lib/studySheet';
 import site from '../lib/site.json';
+import { trackFeature } from '../lib/analytics';
 
 export default function SongPrint({ slug, title, artist, original, pinyin, english, pronunciationLabel = 'pinyin' }) {
   const [open, setOpen] = useState(false);
@@ -21,7 +22,7 @@ export default function SongPrint({ slug, title, artist, original, pinyin, engli
         {rows.some(row => row.english) && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={includeEnglish} onChange={event => setIncludeEnglish(event.target.checked)} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" /> Include English</label>}
         <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={notes} onChange={event => setNotes(event.target.checked)} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" /> Leave space for notes</label>
       </fieldset>
-      <button type="button" onClick={() => window.print()} className="mt-5 min-h-11 rounded-lg border border-slate-600 px-4 text-sm text-white hover:text-primary">Print / Save PDF</button>
+      <button type="button" onClick={() => { trackFeature('print'); window.print(); }} className="mt-5 min-h-11 rounded-lg border border-slate-600 px-4 text-sm text-white hover:text-primary">Print / Save PDF</button>
     </Dialog>
     {createPortal(<article data-print-lyrics className="print-lyrics">
       <header><p className="print-brand">CN Lyrics · Study sheet</p><h1>{title}</h1><p>{artist}</p><a href={`${site.origin}/song/${slug}`}>{`${site.origin}/song/${slug}`}</a></header>

@@ -4,6 +4,7 @@ import { tify, sify } from 'chinese-conv';
 import Dialog from './Dialog';
 import { useSpeechVoices, speak } from '../lib/speech';
 import { toneItems, pickRound, withTone } from '../lib/tones';
+import { trackFeature } from '../lib/analytics';
 
 const ROUND = 10;
 const TONE_NAMES = ['first', 'second', 'third', 'fourth'];
@@ -35,6 +36,7 @@ export default function TonePractice({ chinese, pinyin, scriptMode }) {
   const play = (target = item, at = index) => target && speak(target.char, voices[at % voices.length], { rate: 0.8 });
 
   const start = async () => {
+    trackFeature('tone_practice');
     setState({ status: 'loading' });
     try {
       const { polyphonic } = await import('pinyin-pro');
@@ -54,6 +56,7 @@ export default function TonePractice({ chinese, pinyin, scriptMode }) {
   const next = () => {
     const at = index + 1;
     setIndex(at);
+    if (at === round.length) trackFeature('tone_practice_done', { correct: answers.filter((tone, i) => round[i] && tone === round[i].tone).length, of: round.length });
     if (at < round.length) play(round[at], at);
   };
   const show = char => scriptMode === 'traditional' ? tify(char) : sify(char);

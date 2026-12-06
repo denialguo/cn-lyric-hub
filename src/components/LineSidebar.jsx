@@ -12,6 +12,7 @@ import ThreadedComments from './ThreadedComments';
 import { nestComments, retainDeletedParents } from '../lib/commentThreads';
 import { isRealAccount, DEFAULT_AVATAR } from '../lib/identity';
 import { readJson, writeJson } from '../lib/storage';
+import { trackFeature } from '../lib/analytics';
 
 const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyinContent, mandarinPinyin, pronunciationLabel = 'pinyin', defaultTranslation, onClose, onSelectTranslation, selectedTranslation }) => {
   const archiveOnly = lineIndex === -1;
@@ -443,7 +444,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
           <MessageSquare size={14} /> Discussion ({generalComments.length})
         </button>
         {/\p{Script=Han}/u.test(originalContent || '') && <button
-          onClick={() => setActiveTab('words')}
+          onClick={() => { setActiveTab('words'); trackFeature('words_tab'); }}
           aria-pressed={activeTab === 'words'}
           className={`flex-1 py-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'words' ? 'text-primary bg-primary/5 border-b-2 border-primary' : 'text-slate-500 hover:text-slate-300'}`}
         >

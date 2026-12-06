@@ -6,6 +6,7 @@ import Dialog from './Dialog';
 import { selectionPhrase, typedPhrase, MAX_SELECTION } from '../lib/selectionPhrase';
 import { generateJyutping } from '../utils/jyutping';
 import { generatePinyin } from '../utils/lyrics';
+import { trackFeature } from '../lib/analytics';
 
 /** A typed alternative to text selection makes contextual examples usable with keyboard and touch. */
 export default function SelectionLookup({ containerSelector, onSavePhrase, pronunciationMode = 'pinyin' }) {
@@ -53,6 +54,7 @@ export default function SelectionLookup({ containerSelector, onSavePhrase, pronu
     // Use the persistent trigger as the invoker; text-selection controls may disappear on close.
     trigger.current?.focus();
     setOpen(true);
+    trackFeature('phrase_lookup');
   };
   const submit = event => {
     event.preventDefault();

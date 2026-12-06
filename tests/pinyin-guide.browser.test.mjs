@@ -66,10 +66,11 @@ test('song page explains the pinyin spellings this song uses', { timeout: 180_00
     await t.test(`at ${width}px with a voice`, async () => {
       const { context, page, state } = await open({ width });
       try {
+        await page.locator('summary', { hasText: 'Study tools' }).click();
         const summary = page.locator('summary', { hasText: 'How to read the pinyin in this song' });
         await summary.focus();
         await page.keyboard.press('Enter');
-        const details = page.locator('details', { has: summary });
+        const details = summary.locator('xpath=..');
         assert.equal(await details.evaluate(node => node.open), true);
         const tips = await details.locator('li > p').allInnerTexts();
         assert.deepEqual(tips.map(text => text.split(' ')[0]), ['x', 'ü', 'e', 'ao'], 'Only the spellings this song uses');
@@ -97,9 +98,10 @@ test('song page explains the pinyin spellings this song uses', { timeout: 180_00
   await t.test('without a voice the examples are plain text', async () => {
     const { context, page, state } = await open({ width: 390, speech: false });
     try {
+      await page.locator('summary', { hasText: 'Study tools' }).click();
       const summary = page.locator('summary', { hasText: 'How to read the pinyin in this song' });
       await summary.click();
-      const details = page.locator('details', { has: summary });
+      const details = summary.locator('xpath=..');
       await details.getByText('xīn').waitFor();
       assert.equal(await details.getByRole('button').count(), 0);
       assert.deepEqual(state.errors, []);

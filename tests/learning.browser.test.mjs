@@ -421,6 +421,7 @@ test('learning tools work with real browser input without production requests', 
         const sheet = page.locator('[data-print-lyrics]');
         assert.equal(await sheet.isVisible(), false, 'Study sheet stays out of normal reading and keyboard navigation');
         const before = await page.locator('#prerender-data').textContent();
+        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
         const trigger = page.getByRole('button', { name: 'Print lyrics', exact: true });
         await trigger.click();
         const dialog = page.getByRole('dialog', { name: 'Print lyrics', exact: true });
@@ -652,6 +653,7 @@ test('learning tools work with real browser input without production requests', 
       try {
         await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
         const snapshot = await page.locator('#prerender-data').textContent();
+        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
         const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
         assert.equal(await mode.inputValue(), 'pinyin');
         assert.deepEqual(dictionary, [], 'Mandarin reading does not download the Cantonese dictionary');
@@ -693,6 +695,7 @@ test('learning tools work with real browser input without production requests', 
         const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lyric-notebook')).notes[0]);
         assert.equal(saved.original, cantoneseSong.lyrics_chinese.split('\n')[0]);
         assert.equal(saved.pinyin, 'haang4 gaai1 ngan4 hong4 jam1 ngok6');
+        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
         await page.getByRole('button', { name: 'Print lyrics', exact: true }).click();
         const print = page.getByRole('dialog', { name: 'Print lyrics', exact: true });
         assert.equal(await print.getByRole('checkbox', { name: 'Include Jyutping', exact: true }).isChecked(), true);
@@ -714,9 +717,11 @@ test('learning tools work with real browser input without production requests', 
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         await page.screenshot({ path: path.join(tmpdir(), `cn-jyutping-${width}.png`), fullPage: true });
         await page.reload({ waitUntil: 'networkidle' });
+        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
         assert.equal(await mode.inputValue(), 'jyutping');
         await page.locator('#line-1 rt').filter({ hasText: 'haang4' }).waitFor();
         await page.goto(origin + '/song/' + song.slug, { waitUntil: 'networkidle' });
+        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
         assert.equal(await mode.inputValue(), 'pinyin', 'A Cantonese preference does not leak into another song');
         await page.getByRole('checkbox', { name: 'Show pinyin', exact: true }).waitFor();
         assert.deepEqual(writes, []);
@@ -741,6 +746,7 @@ test('learning tools work with real browser input without production requests', 
     });
     try {
       await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
+      await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
       const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
       await mode.selectOption('jyutping');
       await requestedPromise;
@@ -767,13 +773,15 @@ test('learning tools work with real browser input without production requests', 
     });
     try {
       await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
+      await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
       const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
       await mode.selectOption('jyutping');
-      await page.getByRole('alert').getByText('Couldn’t load Jyutping. Choose Mandarin pinyin to keep reading with pronunciation.', { exact: true }).waitFor();
+      const alert = page.getByRole('alert').filter({ hasText: 'Couldn’t load Jyutping.' });
+      await alert.waitFor();
       await page.waitForLoadState('networkidle');
       assert.equal(await page.locator('#line-1 rt').count(), 0);
       assert.equal(await page.locator('[data-lyric-list] > div').count(), 5);
-      await mode.selectOption('pinyin');
+      await alert.getByRole('button', { name: 'Use Mandarin pinyin', exact: true }).click();
       await page.getByRole('checkbox', { name: 'Show pinyin', exact: true }).waitFor();
       assert.ok((await page.locator('#line-1 rt').allTextContents()).includes('yuè'));
     } finally { await context.close(); }

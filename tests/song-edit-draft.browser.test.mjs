@@ -62,6 +62,7 @@ test('lyric drafts survive interruption without publishing or restoring stale ve
       const saved = () => page.evaluate(key => localStorage.getItem(key), draftKey);
       try {
         await page.goto(origin + '/song/' + song.slug);
+        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
         await page.getByRole('button', { name: 'Suggest Edit', exact: true }).click();
         await page.evaluate(key => {
           const setItem = Storage.prototype.setItem;
