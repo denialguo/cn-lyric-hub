@@ -6,6 +6,7 @@ import path from 'node:path';
 import { build, preview } from 'vite';
 import { chromium } from 'playwright';
 import prerender from '../scripts/prerender.cjs';
+import { buildCatalogue } from '../src/lib/catalogue.js';
 
 const song = {
   id: 1, slug: 'learning-fixture', title_zh: '学习歌曲', title_en: 'Learning Song',
@@ -259,7 +260,7 @@ test('learning tools work with real browser input without production requests', 
       });
       try {
         await page.goto(origin + '/', { waitUntil: 'networkidle' });
-        const input = page.getByRole('combobox');
+        const input = page.getByRole('combobox', { name: 'Search all songs and artists', exact: true });
         await input.fill('one two three four five six seven');
         let list = page.getByRole('listbox', { name: 'Search suggestions', exact: true });
         await list.getByRole('option', { name: 'one two three four five six seven — Test Artist', exact: true }).waitFor();
@@ -298,6 +299,88 @@ test('learning tools work with real browser input without production requests', 
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
         await page.waitForURL(`**/song/${song.slug}`);
+        assert.deepEqual(writes, []);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
+
+  for (const width of [1280, 390]) {
+    await t.test(`topic discovery at ${width}px: song links, paging, scoped search, retries and history`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      const page = await context.newPage();
+      const errors = [], writes = [], requests = [];
+      const taggedSong = { ...song, tags: ['Friendship'] };
+      const rows = [
+        ...Array.from({ length: 40 }, (_, i) => ({ ...song, id: 100 + i, slug: `friendship-${i}`, title_zh: '', title_en: `Friendship ${i}`, tags: ['Friendship'] })),
+        { ...song, id: 200, slug: 'family-a', title_zh: '', title_en: 'Shared home', tags: ['Family, (Home)'] },
+        { ...song, id: 201, slug: 'family-b', title_zh: '', title_en: 'Shared family', tags: ['Family, (Home)'] },
+        { ...song, id: 202, slug: 'outside-topic', title_zh: '', title_en: 'Shared elsewhere', tags: ['Other'] },
+      ];
+      let failFamily = true;
+      page.on('pageerror', error => errors.push(error.message));
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+        if (url.origin === origin && url.pathname === '/catalogue.json') return route.fulfill({ json: buildCatalogue(rows) });
+        if (url.origin === origin) return route.continue();
+        if (url.hostname !== 'learning-test.supabase.co') return route.abort();
+        if (!url.pathname.endsWith('/songs')) return route.fulfill({ json: [] });
+        if (url.searchParams.has('slug')) return route.fulfill({ json: taggedSong });
+        let matches = rows;
+        const tags = url.searchParams.get('tags');
+        if (tags) {
+          const topic = tags === 'cs.{"Family, (Home)"}' ? 'Family, (Home)' : 'Friendship';
+          requests.push({ tags, limit: Number(url.searchParams.get('limit')) });
+          if (topic === 'Family, (Home)' && failFamily) { failFamily = false; return route.fulfill({ status: 503, json: { message: 'Unavailable' } }); }
+          matches = matches.filter(row => row.tags.includes(topic));
+        }
+        const ids = url.searchParams.get('id');
+        if (ids?.startsWith('in.')) matches = matches.filter(row => ids.slice(4, -1).split(',').includes(String(row.id)));
+        const offset = Number(url.searchParams.get('offset') || 0), limit = Number(url.searchParams.get('limit') || 1000);
+        return route.fulfill({ json: matches.slice(offset, offset + limit) });
+      });
+      try {
+        await page.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
+        await page.getByRole('link', { name: '#Friendship', exact: true }).click();
+        await page.getByRole('heading', { name: 'Friendship songs', exact: true }).waitFor();
+        const library = page.locator('section[aria-labelledby="library-heading"]');
+        await library.locator('a[href="/song/friendship-35"]').first().waitFor();
+        assert.equal(await library.locator('a[aria-label^="Read "]').count(), 36);
+        await library.getByRole('button', { name: /Load More|Load more/ }).click();
+        await library.locator('a[href="/song/friendship-39"]').first().waitFor();
+        assert.equal(await library.locator('a[aria-label^="Read "]').count(), 40);
+        assert.equal(requests.at(-1).limit, 73);
+        const select = page.getByLabel('Topic or style', { exact: true });
+        await select.selectOption('Family, (Home)');
+        assert.equal(new URL(page.url()).searchParams.get('topic'), 'Friendship', 'Changing selection alone does not navigate');
+        await page.getByRole('button', { name: 'Explore', exact: true }).click();
+        await page.getByRole('button', { name: 'Try again', exact: true }).click();
+        await library.locator('a[href="/song/family-a"]').first().waitFor();
+        assert.equal(requests.at(-1).limit, 37, 'Changing topic resets pagination before requesting');
+        assert.equal(requests.at(-1).tags, 'cs.{"Family, (Home)"}', 'Punctuation stays in an exact array filter');
+        assert.equal(await library.locator('a[aria-label^="Read "]').count(), 2);
+        const input = page.getByRole('combobox', { name: /Search/ });
+        await input.fill('Shared');
+        await library.locator('a[href="/song/family-b"]').first().waitFor();
+        await page.waitForFunction(() => document.querySelectorAll('#song-search + button').length > 0);
+        const suggestions = page.getByRole('listbox', { name: 'Search suggestions', exact: true });
+        await suggestions.getByRole('option').first().waitFor();
+        assert.equal(await suggestions.getByRole('option').count(), 2);
+        assert.equal(await library.locator('a[href="/song/outside-topic"]').count(), 0);
+        assert.equal(new URL(page.url()).searchParams.get('topic'), 'Family, (Home)');
+        await page.screenshot({ path: path.join(tmpdir(), `cn-topics-${width}.png`) });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.reload({ waitUntil: 'networkidle' });
+        assert.equal(await select.inputValue(), 'Family, (Home)');
+        await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+        await page.getByRole('heading', { name: 'Family, (Home) songs', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Clear topic', exact: true }).click();
+        await page.getByRole('heading', { name: 'All Songs', exact: true }).waitFor();
+        await page.goBack();
+        await page.getByRole('heading', { name: 'Family, (Home) songs', exact: true }).waitFor();
+        assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://cnlyrics.app/');
+        assert.equal(await page.locator('meta[name="robots"][content*="noindex"]').count(), 0);
         assert.deepEqual(writes, []);
         assert.deepEqual(errors, []);
       } finally { await context.close(); }

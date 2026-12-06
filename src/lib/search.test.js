@@ -77,3 +77,17 @@ test('long spaced pinyin can merge across the sixth token and still include an a
   assert.deepEqual(searchIndex(long, 'ming tian wo yao jia gei ni le wrongartist').songs, []);
   assert.equal(searchIndex(long, 'nonsense '.repeat(1000)).songs.length, 0);
 });
+
+
+test('topic-scoped search filters songs before fuzzy matching and scopes artist suggestions', async () => {
+  const scoped = await buildIndex([
+    { id: 1, slug: 'love', title_en: 'Nocturne', artist_en: 'Artist A', tags: ['Love'] },
+    { id: 2, slug: 'friend', title_en: 'Nocturen', artist_en: 'Artist B', tags: ['Friendship'] },
+    { id: 3, slug: 'untagged', title_en: 'Nocturne', artist_en: 'Artist A' },
+  ]);
+  const found = searchIndex(scoped, 'Nocturen', { topic: 'Love' });
+  assert.deepEqual(found.songs.map(hit => hit.song.id), [1]);
+  assert.equal(found.fuzzy, true, 'An exact match outside the topic cannot suppress a close match inside it');
+  assert.deepEqual(searchIndex(scoped, 'Artist', { topic: 'Love' }).artists.map(artist => [artist.name, artist.count]), [['Artist A', 1]]);
+  assert.deepEqual(searchIndex(scoped, 'Nocturne', { topic: 'Missing' }).songs, []);
+});

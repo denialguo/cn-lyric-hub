@@ -12,7 +12,7 @@ const Marked = ({ text, query }) => highlight(text, query).map((part, i) =>
  * Search field with a keyboard-navigable results dropdown. Typing still drives the page's own
  * results (the parent owns `value`); the dropdown is the quick-jump to a song or artist.
  */
-export default function SearchBox({ value, onChange }) {
+export default function SearchBox({ value, onChange, topic = '' }) {
   const navigate = useNavigate();
   const id = useId();
   const boxRef = useRef(null);
@@ -33,12 +33,12 @@ export default function SearchBox({ value, onChange }) {
 
   const options = useMemo(() => {
     if (!index || !query) return query ? [] : recent.map(text => ({ kind: 'recent', key: `r:${text}`, text }));
-    const found = searchIndex(index, query, { limit: 6 });
+    const found = searchIndex(index, query, { limit: 6, topic });
     return [
       ...found.artists.slice(0, 2).map(artist => ({ kind: 'artist', key: `a:${artist.name}`, artist })),
       ...found.songs.map(hit => ({ kind: 'song', key: `s:${hit.song.id}`, song: hit.song })),
     ];
-  }, [index, query, recent]);
+  }, [index, query, recent, topic]);
 
   useEffect(() => { setActive(-1); }, [query]);
   useEffect(() => {

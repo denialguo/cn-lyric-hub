@@ -47,7 +47,7 @@ export async function buildIndex(songs, romanize = async () => '') {
     const titleKeys = [...new Set(titles.map(normalize).filter(Boolean))];
     const artistKeys = [...new Set(artists.map(normalize).filter(Boolean))];
     entries.push({
-      song,
+      song, artistNames: artists,
       titleKeys, artistKeys,
       titleWords: titles.flatMap(words), artistWords: artists.flatMap(words),
       pinyinKeys: pinyins.map(p => p.replace(/-/g, '').toLowerCase()).filter(Boolean),
@@ -128,10 +128,13 @@ function scoreEntry(entry, query, fuzzy) {
  * @returns {{ songs: {song, score, matched}[], artists: {name, count}[], fuzzy: boolean }}
  * Exact/prefix/substring/pinyin matches come first; typo tolerance only kicks in when they find nothing.
  */
-export function searchIndex(index, query, { limit = 50 } = {}) {
+export function searchIndex(index, query, { limit = 50, topic = '' } = {}) {
   const q = String(query ?? '').trim();
   if (!q) return { songs: [], artists: [], fuzzy: false };
-  const run = fuzzy => index.entries
+  const entries = topic ? index.entries.filter(entry => Array.isArray(entry.song.tags) && entry.song.tags.includes(topic)) : index.entries;
+  const artistCounts = topic ? new Map() : index.artistCounts;
+  if (topic) for (const entry of entries) for (const name of new Set(entry.artistNames)) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
+  const run = fuzzy => entries
     .map(entry => ({ song: entry.song, ...scoreEntry(entry, q, fuzzy) }))
     .filter(hit => hit.score > 0)
     .sort((a, b) => b.score - a.score || String(a.song.title_zh || a.song.title_en).localeCompare(String(b.song.title_zh || b.song.title_en)));
@@ -140,7 +143,7 @@ export function searchIndex(index, query, { limit = 50 } = {}) {
   if (!hits.length) { hits = run(true); fuzzy = hits.length > 0; }
 
   const key = normalize(q);
-  const artists = key ? [...index.artistCounts].filter(([name]) => {
+  const artists = key ? [...artistCounts].filter(([name]) => {
     const n = normalize(name);
     return n.includes(key) || (fuzzy && editDistance(n, key, toleranceFor(key.length)) <= toleranceFor(key.length));
   }).map(([name, count]) => ({ name, count }))

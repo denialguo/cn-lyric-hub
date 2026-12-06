@@ -11,6 +11,7 @@ import CatalogueDiscovery from '../components/CatalogueDiscovery';
 import TrendingSection from '../components/TrendingSection';
 import RecentlyViewed from '../components/RecentlyViewed';
 import SearchBox from '../components/SearchBox';
+import { useCataloguePage } from '../hooks/useCataloguePage';
 import { searchCatalogue } from '../lib/searchIndex';
 import { saveMissing, readMissing, formatMissing } from '../lib/searchHistory';
 import { isAdmin } from '../lib/identity';
@@ -19,7 +20,7 @@ import { Helmet } from 'react-helmet-async';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
 import { tify, sify } from 'chinese-conv';
-import { listSongs, randomSongSlug, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds } from '../lib/queries';
+import { listSongs, randomSongSlug, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds, songsForTopic } from '../lib/queries';
 import { readString, writeString } from '../lib/storage';
 import { SITE_NAME, HOME_TITLE, HOME_DESCRIPTION, websiteJsonLd } from '../lib/pageMeta';
 
@@ -66,12 +67,17 @@ const HomePage = () => {
     setPicking(false);
     if (slug) navigate(`/song/${slug}`); else toast.error('Couldn’t pick a song. Try again.');
   };
+  const { data: catalogue } = useCataloguePage('home');
   const [songs, setSongs] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const savedTab = readString('homeTab', 'trending');
   const requestedTab = searchParams.get('tab') || savedTab;
   const activeTab = Object.hasOwn(TAB_QUERY, requestedTab) ? requestedTab : 'trending';
   const searchQuery = searchParams.get('q') || '';
+  const topic = (searchParams.get('topic') || '').trim();
+  const [topicDraft, setTopicDraft] = useState(topic);
+  useEffect(() => { setTopicDraft(topic); }, [topic]);
+  const setTopic = value => setSearchParams(prev => { const next = new URLSearchParams(prev); if (value) next.set('topic', value); else next.delete('topic'); next.set('tab', 'all'); return next; });
   const setSearchQuery = (query) => setSearchParams(prev => {
     const next = new URLSearchParams(prev);
     if (query) next.set('q', query); else next.delete('q');
@@ -86,7 +92,10 @@ const HomePage = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [userLikedIds, setUserLikedIds] = useState(new Set());
-  const [page, setPage] = useState(0);
+  const viewKey = JSON.stringify([activeTab, debouncedQuery, topic]);
+  const [pagination, setPagination] = useState({ key: viewKey, page: 0 });
+  const page = pagination.key === viewKey ? pagination.page : 0;
+  const setPage = update => setPagination(previous => ({ key: viewKey, page: typeof update === 'function' ? update(previous.key === viewKey ? previous.page : 0) : update }));
   const [hasMore, setHasMore] = useState(false);
   const [searchInfo, setSearchInfo] = useState({ artists: [], suggestion: null, fuzzy: false });
   const [lookIndex, setLookIndex] = useState(0);
@@ -129,9 +138,6 @@ const HomePage = () => {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  // Reset pagination whenever the view changes
-  useEffect(() => { setPage(0); }, [activeTab, debouncedQuery]);
-
   // One branch: pick the query for the current view and run it. Every query lives
   // in src/lib/queries.js, which is also where input sanitising and 1000-row
   // paging happen — those used to be re-decided (and got wrong) per call site.
@@ -143,7 +149,8 @@ const HomePage = () => {
       setLoadError(false);
 
       const result = debouncedQuery
-        ? await searchCatalogue(debouncedQuery, { page, pageSize: PAGE_SIZE })
+        ? await searchCatalogue(debouncedQuery, { page, pageSize: PAGE_SIZE, topic })
+        : topic ? await songsForTopic(topic, { page, pageSize: PAGE_SIZE })
         : await (TAB_QUERY[activeTab] || listSongs)({ page, pageSize: PAGE_SIZE });
 
       if (cancelled) return;
@@ -160,7 +167,7 @@ const HomePage = () => {
 
     run();
     return () => { cancelled = true; };
-  }, [debouncedQuery, activeTab, page, reloadKey]);
+  }, [debouncedQuery, activeTab, topic, page, reloadKey]);
 
   // Which of these the viewer has liked. Scoped to one user, never the whole table.
   useEffect(() => {
@@ -207,7 +214,7 @@ const HomePage = () => {
             <p className="home-description">Read Chinese lyrics with pinyin and English translations.</p>
             <form role="search" onSubmit={event => event.preventDefault()} className="home-search">
               <label htmlFor="song-search" className="sr-only">Search all songs and artists</label>
-              <SearchBox value={searchQuery} onChange={setSearchQuery} />
+              <SearchBox topic={topic} value={searchQuery} onChange={setSearchQuery} />
             </form>
             <button type="button" onClick={surprise} disabled={picking} className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm text-slate-400 hover:text-primary disabled:opacity-50"><Shuffle size={14} aria-hidden="true" /> Surprise me with a song</button>
           </div>
@@ -241,18 +248,18 @@ const HomePage = () => {
           </figure>
         </section>
 
-        {!searchQuery.trim() && <RecentlyViewed />}
-        {!searchQuery.trim() && <TrendingSection />}
+        {!searchQuery.trim() && !topic && <RecentlyViewed />}
+        {!searchQuery.trim() && !topic && <TrendingSection />}
 
         <section aria-labelledby="library-heading">
           <div className="home-library-header">
             <h2 id="library-heading" className="text-xl sm:text-2xl font-semibold text-white tracking-tight min-w-0 break-words">
-              {searchQuery.trim() ? `Search results for “${searchQuery.trim()}”` :
+              {searchQuery.trim() ? `Search results for “${searchQuery.trim()}”${topic ? ` in ${topic}` : ''}` : topic ? `${topic} songs` :
                activeTab === 'all' ? 'All Songs' :
                activeTab === 'trending' ? 'Popular Songs' :
                activeTab === 'new' ? 'Recently Active' : activeTab === 'translated' ? 'With English Translation' : 'Timeless Classics'}
             </h2>
-            {!searchQuery.trim() && <div className="home-categories" role="group" aria-label="Browse songs">
+            {!searchQuery.trim() && !topic && <div className="home-categories" role="group" aria-label="Browse songs">
               {[
                 { id: 'all', label: 'All Songs', icon: Music },
                 { id: 'trending', label: 'Popular', icon: Flame },
@@ -268,6 +275,22 @@ const HomePage = () => {
               ))}
             </div>}
           </div>
+
+        <search aria-label="Browse by topic" className="mb-6">
+          <form action="/" method="get" key={topic} onSubmit={event => { event.preventDefault(); setTopic(String(new FormData(event.currentTarget).get('topic') || '')); }} className="flex flex-wrap items-end gap-3">
+            <div className="w-full min-w-0 sm:w-auto">
+              <label htmlFor="song-topic" className="mb-1 block text-xs text-slate-400">Topic or style</label>
+              <select id="song-topic" name="topic" value={topicDraft} onChange={event => setTopicDraft(event.target.value)} className="min-h-11 w-full max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-base text-slate-200 sm:w-64">
+                <option value="">All topics</option>
+                {topic && !catalogue?.topics?.some(item => item.name === topic) && <option value={topic}>{topic}</option>}
+                {catalogue?.topics?.map(item => <option key={item.name} value={item.name}>{item.name} ({item.count})</option>)}
+              </select>
+            </div>
+            {searchQuery && <input type="hidden" name="q" value={searchQuery} />}
+            <button type="submit" className="min-h-11 rounded-lg border border-slate-700 px-4 text-sm text-slate-300 hover:text-primary">Explore</button>
+            {topic && <button type="button" onClick={() => setTopic('')} className="min-h-11 px-2 text-sm text-slate-400 hover:text-primary">Clear topic</button>}
+          </form>
+        </search>
 
         {!loading && debouncedQuery && songs.length > 0 && (searchInfo.artists.length > 0 || searchInfo.fuzzy) && (
           <div className="mb-6 text-sm text-slate-400">
@@ -301,7 +324,7 @@ const HomePage = () => {
           </div>
         ) : songs.length === 0 ? (
           <div className="text-center py-20 bg-slate-900/50 rounded-2xl border border-white/5 border-dashed">
-            <p className="text-slate-400 mb-4">Nothing here yet.</p>
+            <p className="text-slate-400 mb-4">{topic ? `No songs tagged “${topic}”.` : 'Nothing here yet.'}</p>
             <button onClick={() => {setSearchQuery(''); setActiveTab('all')}} className="text-primary hover:underline">Browse all songs</button>
           </div>
         ) : (
@@ -337,7 +360,7 @@ const HomePage = () => {
           </div>
         )}
         </section>
-        <CatalogueDiscovery />
+        <CatalogueDiscovery data={catalogue} />
       </main>
     </div>
   );

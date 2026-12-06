@@ -695,7 +695,7 @@ const SongPage = () => {
                      <>
                        <div className="h-px bg-slate-800 my-1" />
                        <div className="flex flex-wrap gap-2">
-                         {song.tags.map((tag, i) => <span key={i} className="text-xs bg-slate-800 text-primary px-2 py-1 rounded border border-slate-700">#{tag}</span>)}
+                         {song.tags.map((tag, i) => <Link key={i} to={`/?topic=${encodeURIComponent(tag)}&tab=all`} className="inline-flex min-h-11 items-center text-xs bg-slate-800 text-primary px-3 py-1 rounded border border-slate-700 hover:text-white">#{tag}</Link>)}
                        </div>
                      </>
                    )}
