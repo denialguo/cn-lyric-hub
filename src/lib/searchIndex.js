@@ -1,5 +1,5 @@
 import { fetchAllRows, searchSongs, songsByIds } from './queries';
-import { buildIndex, searchIndex, didYouMean } from './search';
+import { buildIndex, searchIndex, didYouMean, withoutIntentWords } from './search';
 
 let indexPromise;
 
@@ -25,6 +25,6 @@ export async function searchCatalogue(query, { page = 0, pageSize = 36, topic = 
   const songs = await songsByIds(wanted);
   return {
     songs, hasMore: found.songs.length > wanted.length, artists: found.artists,
-    fuzzy: found.fuzzy, suggestion: found.songs.length ? null : didYouMean(index, query),
+    fuzzy: found.fuzzy, suggestion: found.songs.length ? null : didYouMean(index, withoutIntentWords(query)),
   };
 }
