@@ -40,6 +40,7 @@ import { songHeading } from '../lib/songHeading';
 import { coverSrc } from '../lib/covers';
 import { hasArtistPage } from '../lib/related';
 import TonePractice from '../components/TonePractice';
+import PinyinGuide from '../components/PinyinGuide';
 // Below the fold and carries the HSK table, so it loads after the lyrics.
 const ReadingLevel = React.lazy(() => import('../components/ReadingLevel'));
 
@@ -598,6 +599,7 @@ const SongPage = () => {
              {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
              {pronunciation.error && <p role="alert" className="text-sm text-rose-300">Couldn’t load Jyutping. Choose Mandarin pinyin to keep reading with pronunciation.</p>}
              {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="max-w-prose text-xs text-slate-400">Jyutping uses tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
+             {pronunciation.mode === 'pinyin' && <PinyinGuide chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
            </div>
            <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
              <legend className="sr-only">Reading hints</legend>
