@@ -17,3 +17,10 @@ test('Cantonese picks zh-HK or yue voices only, local voices first', () => {
   assert.equal(pickVoice([v('yue', 'yue-Hant-HK', false)], 'cantonese').name, 'yue');
   assert.equal(pickVoice([v('CN', 'zh-CN')], 'cantonese'), null);
 });
+
+test('pickVoices lists every matching voice, tier by tier, local first; pickVoice is its head', async () => {
+  const { pickVoices } = await import('./speech.js');
+  const voices = [v('TW remote', 'zh-TW', false), v('CN remote', 'zh-CN', false), v('CN local', 'zh-CN'), v('HK', 'zh-HK'), v('TW local', 'zh-TW')];
+  assert.deepEqual(pickVoices(voices, 'mandarin').map(x => x.name), ['CN local', 'CN remote', 'TW local', 'TW remote']);
+  assert.equal(pickVoice(voices, 'mandarin').name, 'CN local');
+});

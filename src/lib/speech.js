@@ -16,21 +16,32 @@ export function pickVoice(voices, language) {
   return null;
 }
 
+/** Every installed voice for the language, best first (several voices give listeners varied input). */
+export function pickVoices(voices, language) {
+  return (PREFERENCES[language] || []).flatMap(matches => {
+    const found = voices.filter(voice => matches(tag(voice)));
+    return [...found.filter(voice => voice.localService), ...found.filter(voice => !voice.localService)];
+  });
+}
+
 const synth = () => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null);
 
-/** The voice to use, or null while none is installed. Voices load asynchronously in Chrome. */
-export function useSpeechVoice(language) {
-  const [voice, setVoice] = useState(() => pickVoice(synth()?.getVoices() || [], language));
+/** Installed voices for the language, best first; empty while none. Voices load asynchronously in Chrome. */
+export function useSpeechVoices(language) {
+  const [voices, setVoices] = useState(() => pickVoices(synth()?.getVoices() || [], language));
   useEffect(() => {
     const speech = synth();
     if (!speech) return;
-    const update = () => setVoice(pickVoice(speech.getVoices(), language));
+    const update = () => setVoices(pickVoices(speech.getVoices(), language));
     update();
     speech.addEventListener?.('voiceschanged', update);
     return () => speech.removeEventListener?.('voiceschanged', update);
   }, [language]);
-  return voice;
+  return voices;
 }
+
+/** The voice to use, or null while none is installed. */
+export const useSpeechVoice = language => useSpeechVoices(language)[0] || null;
 
 /** Speak text with a chosen voice at a learner-friendly rate; a new request replaces the current one. */
 export function speak(text, voice, { rate = 0.85 } = {}) {

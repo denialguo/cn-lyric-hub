@@ -39,6 +39,7 @@ import { isChinese } from '../utils/lyrics';
 import { songHeading } from '../lib/songHeading';
 import { coverSrc } from '../lib/covers';
 import { hasArtistPage } from '../lib/related';
+import TonePractice from '../components/TonePractice';
 // Below the fold and carries the HSK table, so it loads after the lyrics.
 const ReadingLevel = React.lazy(() => import('../components/ReadingLevel'));
 
@@ -572,6 +573,7 @@ const SongPage = () => {
                  <SongPrint pronunciationLabel={pronunciation.label} slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
                  <SelectionLookup pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={(term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || ''))} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
+                 {pronunciation.mode !== 'jyutping' && <TonePractice chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>
                  )}
