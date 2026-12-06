@@ -478,6 +478,11 @@ async function main() {
   const { readingLevel } = await import('../src/lib/readingLevel.js');
   const levels = songs.filter(song => song.slug).map(song => [song.id, readingLevel(song.lyrics_chinese)?.level]).filter(([, level]) => level);
   fs.writeFileSync(path.join(DIST, 'song-levels.json'), JSON.stringify(levels));
+  // Word glosses: the pruned CC-CEDICT split into shards (src/lib/dictionary.js).
+  const { buildShards } = await import('../src/lib/dictionary.js');
+  fs.mkdirSync(path.join(DIST, 'dict'), { recursive: true });
+  buildShards(fs.readFileSync(path.join(__dirname, '../data/cedict-lyrics.tsv'), 'utf8'))
+    .forEach((shard, id) => fs.writeFileSync(path.join(DIST, 'dict', `${id}.json`), JSON.stringify(shard)));
   const manifest = buildManifest(Object.fromEntries(publishedPages));
   fs.writeFileSync(path.join(DIST, 'indexnow-manifest.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version, deployment: manifest.deployment, manifestId: manifest.id }));
