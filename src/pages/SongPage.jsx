@@ -29,6 +29,8 @@ import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
 import { repeatsOriginal } from '../lib/multilingual';
+import { readingHints } from '../lib/readingHints';
+import { isChinese } from '../utils/lyrics';
 import { songHeading } from '../lib/songHeading';
 import { coverSrc } from '../lib/covers';
 import { hasArtistPage } from '../lib/related';
@@ -117,6 +119,10 @@ const SongPage = () => {
   const lyricFont = ['serif', 'system', 'kai', 'mono', 'brush', 'cursive', 'hand', 'round', 'elegant'].includes(fontSettings.family) ? fontSettings.family : 'default';
 
   const pinyinRoom = Number.isFinite(fontSettings.roomAmount) ? Math.min(1.2, Math.max(0, fontSettings.roomAmount)) : 0.45;
+  const [hints, setHints] = useState(() => readingHints(readJson('reading-hints', null)));
+  const [revealedLines, setRevealedLines] = useState(new Set());
+  useEffect(() => { writeJson('reading-hints', hints); setRevealedLines(new Set()); }, [hints]);
+  useEffect(() => { setRevealedLines(new Set()); }, [slug]);
   const [showSettings, setShowSettings] = useState(false);
   // One-time pointer to the appearance panel; most visitors never find it on their own.
   const [appearanceSeen, setAppearanceSeen] = useState(() => readString('appearance-seen', '') === '1');
@@ -554,6 +560,20 @@ const SongPage = () => {
              </div>
            </div>
            
+           <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
+             <legend className="sr-only">Reading hints</legend>
+             <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
+               <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
+               Show pinyin
+             </label>
+             {englishLines.some((line, i) => line.trim() && !repeatsOriginal(canonicalLines[i], line)) && (
+               <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
+                 <input type="checkbox" checked={hints.english} onChange={event => setHints(previous => ({ ...previous, english: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
+                 Show English
+               </label>
+             )}
+           </fieldset>
+           {(!hints.pinyin || !hints.english) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
            <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}
            <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={fontSettings.roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
@@ -575,9 +595,18 @@ const SongPage = () => {
                     translatedText={activeTranslation}
                     isActive={selectedLine === index}
                     fontSettings={fontSettings}
+                    showPinyin={hints.pinyin || revealedLines.has(index)}
+                    showEnglish={hints.english || revealedLines.has(index)}
                     lyricColors={lyricColors}
                     onClick={handleLineClick}
                   />
+                  {((!hints.pinyin && [...line].some(isChinese)) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
+                    <button type="button" aria-label={`${revealedLines.has(index) ? 'Hide' : 'Reveal'} hints for line ${index + 1}`} aria-expanded={revealedLines.has(index)}
+                      onClick={() => setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; })}
+                      className="ml-4 min-h-11 px-2 text-xs text-slate-400 hover:text-primary">
+                      {revealedLines.has(index) ? 'Hide hints' : 'Reveal hints'}
+                    </button>
+                  )}
                   <LineActions index={index} canonicalLines={canonicalLines}
                     line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
                     onCard={setCardLine} />

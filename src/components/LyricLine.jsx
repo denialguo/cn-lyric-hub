@@ -14,6 +14,8 @@ const LyricLine = ({
   onClick,
   label,
   popup = true,
+  showPinyin: pinyinVisible = true,
+  showEnglish = true,
 }) => {
 
   // 7 steps (0-6): each row scales independently
@@ -24,7 +26,7 @@ const LyricLine = ({
   const zhClass = zhSizes[fontSettings.zh] || 'text-4xl';
   const enClass = enSizes[fontSettings.en] || 'text-base';
   const rtClass = rtSizes[fontSettings.pinyin] || 'text-base';
-  const showPinyin = fontSettings.pinyin >= 0;
+  const showPinyin = pinyinVisible && fontSettings.pinyin >= 0;
 
   const pinyinColor = lyricColors.pinyin !== 'default' ? lyricColors.pinyin : null;
   const hanziColor = lyricColors.hanzi !== 'default' ? lyricColors.hanzi : null;
@@ -81,7 +83,7 @@ const LyricLine = ({
   }, [originalText, aligned, fallback, rtClass, showPinyin, pinyinColor]);
 
   // A line originally sung in English is stored in both columns; show it once.
-  const showTranslation = Boolean(translatedText) && !repeatsOriginal(originalText, translatedText);
+  const showTranslation = showEnglish && Boolean(translatedText) && !repeatsOriginal(originalText, translatedText);
   const zhDefaultClass = isActive ? 'text-primary' : 'text-slate-200';
   
   // Check if line has any Chinese characters
