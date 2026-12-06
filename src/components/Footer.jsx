@@ -40,6 +40,7 @@ const Footer = () => {
               <ul className="space-y-2 text-sm">
                 <li><Link to="/privacy" className="text-slate-500 hover:text-primary transition-colors">Privacy Policy</Link></li>
                 <li><Link to="/terms" className="text-slate-500 hover:text-primary transition-colors">Terms of Service</Link></li>
+                <li className="text-slate-500">Data licences: <a href="/licenses/cc-cedict.txt" className="hover:text-primary transition-colors">CC-CEDICT</a> · <a href="/licenses/hsk30.txt" className="hover:text-primary transition-colors">HSK 3.0</a> · <a href="/licenses/to-jyutping.txt" className="hover:text-primary transition-colors">Jyutping</a></li>
               </ul>
             </div>
           </div>

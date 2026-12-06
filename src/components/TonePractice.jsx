@@ -14,7 +14,8 @@ const TONE_NAMES = ['first', 'second', 'third', 'fourth'];
  * learners' tone perception (Wang et al. 1999); here the talkers are the device's Mandarin voices.
  */
 export default function TonePractice({ chinese, pinyin, scriptMode }) {
-  const voices = useSpeechVoices('mandarin');
+  // Mainland voices only: the answer key uses Putonghua readings, and Taiwan voices say 微 wéi, 夕 xì.
+  const voices = useSpeechVoices('mandarin').filter(voice => /^(zh-cn|cmn)/i.test(voice.lang.replace('_', '-')));
   const [open, setOpen] = useState(false);
   const [state, setState] = useState({ status: 'idle' });
   const [round, setRound] = useState([]);

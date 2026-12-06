@@ -61,7 +61,7 @@ test('tone practice', { timeout: 120_000 }, async t => {
   };
 
   await t.test('a full keyboard round at 390px with rotating voices', async () => {
-    const { context, page, errors } = await open([{ name: 'A', lang: 'zh-CN', localService: true }, { name: 'B', lang: 'zh-TW', localService: true }], 390);
+    const { context, page, errors } = await open([{ name: 'A', lang: 'zh-CN', localService: true }, { name: 'TW', lang: 'zh-TW', localService: true }, { name: 'B', lang: 'zh_CN', localService: true }], 390);
     try {
       await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
       await page.getByRole('button', { name: 'Tone practice' }).click();
@@ -74,7 +74,7 @@ test('tone practice', { timeout: 120_000 }, async t => {
         const spoken = await page.evaluate(() => window.__spoken);
         const last = spoken.at(-1);
         asked.push(last.text);
-        assert.equal(last.voice, i % 2 ? 'B' : 'A', 'Voices rotate between sounds');
+        assert.equal(last.voice, i % 2 ? 'B' : 'A', 'Mainland voices rotate; the Taiwan voice (微 wéi, 夕 xì) is never used');
         assert.equal(last.rate, 0.8);
         // Answer 1 every time via the keyboard; the correct option is announced either way.
         await page.keyboard.press('1');

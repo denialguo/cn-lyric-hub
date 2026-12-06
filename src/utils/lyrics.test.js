@@ -97,3 +97,9 @@ test('Mandarin fallback keeps polyphones in context and Zhuyin stays literal', a
   assert.deepEqual(alignSyllables('音乐 ㄒ一ㄌㄚ', 'yīn yuè ㄒ一ㄌㄚ'), ['yīn', 'yuè', '']);
   assert.equal(await generatePinyin('銀行'), 'yín háng');
 });
+
+test('Traditional characters that simplify into a different reading keep their own', async () => {
+  const cases = { 著名: 'zhù míng', 顯著: 'xiǎn zhù', 你在幹嘛: 'nǐ zài gàn ma', 乾坤: 'qián kūn', 能幹: 'néng gàn',
+    睡著: 'shuì zháo', 乾淨: 'gān jìng', 一乾二淨: 'yì gān èr jìng', 看著: 'kàn zhe', 銀行: 'yín háng' };
+  for (const [text, reading] of Object.entries(cases)) assert.equal(await generatePinyin(text), reading, text);
+});

@@ -20,9 +20,18 @@ export const pronunciationParts = text => text.split(ZHUYIN_SPAN);
 export const isChinese = (char) => HAN_CHAR.test(char);
 export const pronouncedHan = text => pronunciationParts(text).flatMap((part, index) => index % 2 ? [] : [...part].filter(isChinese));
 
+// sify merges characters that read differently: 幹 (gàn) and 乾 (gān, qián in 乾坤/乾隆) both become 干,
+// and 著 (zhù in 著名, 顯著 …) becomes 着 (zhe/zháo). Keep those originals; pinyin-pro reads them right.
+const KEEP_TRADITIONAL = /幹|乾(?=[坤隆])|著(?=[名作稱称述者])|(?<=[顯显名原巨昭論论編编專专])著/gu;
+
 function contextualHan(text) {
-  const simple = sify(text);
-  return [...simple].length === [...text].length && [...simple].every(isChinese) ? simple : text;
+  const original = [...text], simple = [...sify(text)];
+  if (simple.length !== original.length || !simple.every(isChinese)) return text;
+  for (const match of text.matchAll(KEEP_TRADITIONAL)) {
+    const at = [...text.slice(0, match.index)].length;
+    simple[at] = original[at];
+  }
+  return simple.join('');
 }
 
 export async function generatePinyin(lyricsText) {

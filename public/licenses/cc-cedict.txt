@@ -1,5 +1,7 @@
 Word definitions on CN Lyrics come from CC-CEDICT (https://cc-cedict.org/), pruned to words that appear in
-the site's lyrics (data/cedict-lyrics.tsv, served as /dict/*.json).
+the site's lyrics (data/cedict-lyrics.tsv, served as /dict/*.json). Changes: entries are limited to
+those words, some senses are dropped and at most four senses are kept per entry. The same data also
+supplies the English keywords used to find Chinese titles by meaning (/title-meanings.json).
 
 CC-CEDICT - Community maintained free Chinese-English dictionary. Published by MDBG.
 Referenced works: CEDICT - Copyright (C) 1997, 1998 Paul Andrew Denisowski.
