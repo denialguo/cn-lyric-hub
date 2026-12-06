@@ -670,7 +670,7 @@ const SongPage = () => {
         {/* SIDEBAR */}
         <div className="contents lg:block lg:order-2">
           <div className="contents lg:block lg:sticky lg:top-24 lg:space-y-6">
-            {videoId && <div className="order-1 aspect-video bg-black rounded-xl overflow-hidden border border-slate-800">
+            {videoId && <div className="order-1 overflow-hidden rounded-xl bg-slate-900/50">
               <VideoEmbed videoId={videoId} title={`${displayTitle} music video`} />
             </div>}
              <div className="order-3 bg-slate-900/50 p-6 rounded-2xl border border-slate-800">
