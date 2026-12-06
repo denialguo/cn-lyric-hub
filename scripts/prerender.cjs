@@ -474,6 +474,10 @@ async function main() {
   const { pages, catalogue } = await cataloguePages(template, songs);
   for (const [route, html] of pages) writePage(route, html);
   fs.writeFileSync(path.join(DIST, 'catalogue.json'), jsonLd(catalogue));
+  // [id, HSK band] for every published Chinese lyric: powers the homepage reading-level filter.
+  const { readingLevel } = await import('../src/lib/readingLevel.js');
+  const levels = songs.filter(song => song.slug).map(song => [song.id, readingLevel(song.lyrics_chinese)?.level]).filter(([, level]) => level);
+  fs.writeFileSync(path.join(DIST, 'song-levels.json'), JSON.stringify(levels));
   const manifest = buildManifest(Object.fromEntries(publishedPages));
   fs.writeFileSync(path.join(DIST, 'indexnow-manifest.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version, deployment: manifest.deployment, manifestId: manifest.id }));

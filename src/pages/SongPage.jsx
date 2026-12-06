@@ -37,6 +37,7 @@ import useSongPronunciation from '../hooks/useSongPronunciation';
 import { readingHints } from '../lib/readingHints';
 import { isChinese } from '../utils/lyrics';
 import { songHeading } from '../lib/songHeading';
+import ReadingLevel from '../components/ReadingLevel';
 import { coverSrc } from '../lib/covers';
 import { hasArtistPage } from '../lib/related';
 
@@ -711,6 +712,7 @@ const SongPage = () => {
                      <span>Lines</span>
                      <span className="text-slate-300">{chineseLines.filter(l => l.trim()).length}</span>
                    </div>
+                   <ReadingLevel song={song} scriptMode={scriptMode} />
                    {englishLines.some((l, i) => l.trim() && !repeatsOriginal(canonicalLines[i], l)) && (
                      <div className="flex justify-between text-slate-400">
                        <span>Translation</span>
