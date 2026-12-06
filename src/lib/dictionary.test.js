@@ -42,3 +42,15 @@ test('without stored pinyin, all readings are kept in dictionary order', async (
   assert.deepEqual(word.entries.map(e => [e.pinyin, e.matchesSong]), [['cháng', false], ['zhǎng', false]]);
   assert.equal(word.songReading, null);
 });
+
+test('a longer word is only taken when the song reads it that way (tone-insensitive)', async () => {
+  const shards = buildShards(['心中\t心中\txīn zhōng\theart', '中的\t中的\tzhòng dì\tto hit the target', '的\t的\tde\tof',
+    '中\t中\tzhōng\tmiddle', '都会\t都會\tdū huì\tmetropolis', '都\t都\tdōu\tall', '会\t會\thuì\tcan', '一个\t一個\tyī ge\tone'].join('\n'));
+  const load = async id => shards[id];
+  const words = async (text, syllables) => (await glossLine(text, syllables, load)).map(w => w.word);
+  assert.deepEqual(await words('中的', ['zhōng', 'de']), ['中', '的']);
+  assert.deepEqual(await words('都会', ['dōu', 'huì']), ['都', '会']);
+  assert.deepEqual(await words('都会', ['dū', 'huì']), ['都会']);
+  assert.deepEqual(await words('一个', ['yí', 'gè']), ['一个'], 'Tone sandhi still matches');
+  assert.deepEqual(await words('中的', null), ['中的'], 'Without stored pinyin, longest match');
+});

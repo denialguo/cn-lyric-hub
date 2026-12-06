@@ -49,6 +49,8 @@ function loadShard(id) {
 }
 
 const plain = text => String(text || '').normalize('NFC').toLowerCase().replace(/[\s'’-]/g, '');
+// Tone-insensitive, so sandhi spellings (一个 yí gè) still match the dictionary's citation tones (yī gè).
+const toneless = text => plain(text).normalize('NFD').replace(/\p{M}/gu, '').replace(/ü/g, 'u').normalize('NFC');
 
 /**
  * Split a lyric line into dictionary words (greedy longest match, Simplified-folded) with entries,
@@ -68,12 +70,22 @@ export async function glossLine(text, syllables = null, load = loadShard) {
   for (let i = 0; i < chars.length;) {
     if (!HAN.test(chars[i])) { i++; continue; }
     const shard = byId.get(shardOf(simple[i])) || {};
+    const readingOf = n => {
+      const reading = syllables ? syllables.slice(hanIndex, hanIndex + n) : null;
+      return reading && reading.length === n && reading.every(Boolean) ? reading.join(' ') : null;
+    };
+    // A longer word only counts if the song reads it that way: "心中的" must not yield 中的 (zhòng dì,
+    // "to hit the target") when the lyric says zhōng de.
+    const fits = n => {
+      const entries = shard[simple.slice(i, i + n).join('')];
+      if (!entries || simple.slice(i, i + n).some(char => !HAN.test(char))) return false;
+      const song = readingOf(n);
+      return !song || entries.some(([, pinyin]) => toneless(pinyin) === toneless(song));
+    };
     let n = Math.min(MAX_WORD, chars.length - i);
-    while (n > 1 && !shard[simple.slice(i, i + n).join('')]) n--;
+    while (n > 1 && !fits(n)) n--;
     const word = simple.slice(i, i + n).join('');
-    if (simple.slice(i, i + n).some(char => !HAN.test(char))) n = 1;
-    const reading = syllables ? syllables.slice(hanIndex, hanIndex + n) : null;
-    const songReading = reading && reading.every(Boolean) ? reading.join(' ') : null;
+    const songReading = readingOf(n);
     const entries = (shard[word] || []).map(([trad, pinyin, senses]) => ({ trad, pinyin, senses, matchesSong: Boolean(songReading) && plain(pinyin) === plain(songReading) }));
     entries.sort((a, b) => b.matchesSong - a.matchesSong);
     words.push({ word, original: chars.slice(i, i + n).join(''), songReading, entries });
