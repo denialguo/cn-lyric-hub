@@ -149,4 +149,93 @@ test('learning tools work with real browser input without production requests', 
     });
   }
 
+  for (const width of [1280, 390]) {
+    await t.test(`phrase lookup at ${width}px: typed input, selection, retry and stable pagination`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      const page = await context.newPage();
+      const errors = [], writes = [], offsets = [];
+      let firstAttempts = 0, moreAttempts = 0, releaseMore;
+      const moreGate = new Promise(resolve => { releaseMore = resolve; });
+      const examples = Array.from({ length: 13 }, (_, i) => ({ ...song, id: i + 100, slug: `example-${i}`, title_zh: `歌曲${i}` }));
+      page.on('pageerror', error => errors.push(error.message));
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+        if (url.origin === origin) return route.continue();
+        if (url.hostname !== 'learning-test.supabase.co') return route.abort();
+        if (url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: song });
+        if (url.pathname.endsWith('/songs') && url.searchParams.get('or')?.includes('lyrics_chinese')) {
+          const offset = Number(url.searchParams.get('offset') || 0);
+          offsets.push(offset);
+          if (url.searchParams.get('or').includes('再见') || url.searchParams.get('or').includes('再見')) {
+            return route.fulfill({ json: [{ ...song, id: 500, slug: 'goodbye', title_zh: '再见歌曲', lyrics_chinese: '再見', lyrics_pinyin: 'zài jiàn', lyrics_english: 'Goodbye' }] });
+          }
+          if (offset === 0 && ++firstAttempts === 1) return route.fulfill({ status: 503, json: { message: 'Temporarily unavailable' } });
+          if (offset === 12 && ++moreAttempts === 1) {
+            return moreGate.then(() => route.fulfill({ status: 503, json: { message: 'Retry this page' } }));
+          }
+          return route.fulfill({ json: offset === 0 ? examples : [examples[11], { ...song, id: 999, slug: 'last-example', title_zh: '最后歌曲' }] });
+        }
+        return route.fulfill({ json: [] });
+      });
+      try {
+        await page.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
+        const trigger = page.getByRole('button', { name: 'Find a phrase', exact: true });
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Find a phrase', exact: true });
+        const input = dialog.getByRole('textbox', { name: 'Chinese phrase', exact: true });
+        await input.fill('music 音乐');
+        await dialog.getByRole('button', { name: 'Find', exact: true }).click();
+        await dialog.getByRole('alert').getByText('Enter 1–8 Chinese characters.', { exact: true }).waitFor();
+        assert.deepEqual(offsets, [], 'Invalid input sends no query');
+        await input.fill('音乐');
+        await input.evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })));
+        assert.deepEqual(offsets, [], 'IME confirmation does not submit the partial phrase');
+        await dialog.getByRole('button', { name: 'Find', exact: true }).click();
+        await dialog.getByRole('button', { name: 'Retry examples', exact: true }).click();
+        await dialog.getByRole('link', { name: '歌曲0', exact: true }).waitFor();
+        const results = dialog.getByRole('region', { name: 'Songs containing 音乐', exact: true });
+        assert.equal(await results.locator('ul > li').count(), 12);
+        await dialog.getByRole('button', { name: 'Load more songs', exact: true }).click();
+        await dialog.getByRole('status').getByText('Loading more examples…', { exact: true }).waitFor();
+        assert.equal(await dialog.getByRole('button', { name: 'Load more songs', exact: true }).count(), 0, 'Pending pages cannot be skipped with repeated clicks');
+        releaseMore();
+        await dialog.getByRole('button', { name: 'Retry examples', exact: true }).waitFor();
+        assert.equal(await results.locator('ul > li').count(), 12, 'Failed page retains earlier examples');
+        await dialog.getByRole('button', { name: 'Retry examples', exact: true }).click();
+        await dialog.getByRole('link', { name: '最后歌曲', exact: true }).waitFor();
+        assert.equal(await results.locator('ul > li').count(), 13, 'Overlapping rows never duplicate');
+        assert.deepEqual(offsets, [0, 0, 12, 12], 'Retries request the failed page without skipping');
+        await input.fill('再见');
+        await dialog.getByRole('button', { name: 'Find', exact: true }).click();
+        await dialog.getByRole('link', { name: '再见歌曲', exact: true }).waitFor();
+        assert.equal(await dialog.getByRole('link', { name: '歌曲0', exact: true }).count(), 0, 'Changing phrase resets results and paging');
+        assert.equal(offsets.at(-1), 0);
+        assert.notEqual(await dialog.locator('mark').first().evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 0)', 'Highlights use the themed background instead of unreadable browser yellow');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ path: path.join(tmpdir(), `cn-phrase-lookup-${width}.png`) });
+        await page.keyboard.press('Escape');
+        assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
+        await page.evaluate(() => {
+          const ruby = document.querySelectorAll('#line-1 ruby');
+          const range = document.createRange();
+          range.setStart(ruby[0].firstChild, 0); range.setEnd(ruby[1].firstChild, 1);
+          const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+          document.dispatchEvent(new Event('selectionchange'));
+        });
+        await page.getByRole('region', { name: 'Selected text', exact: true }).getByRole('button', { name: 'Other songs', exact: true }).click();
+        await page.evaluate(() => { getSelection().removeAllRanges(); document.dispatchEvent(new Event('selectionchange')); });
+        await dialog.getByRole('region', { name: 'Songs containing 音乐', exact: true }).waitFor();
+        assert.equal(await input.inputValue(), '音乐', 'Captured phrase survives losing text selection');
+        await dialog.getByRole('link', { name: '歌曲0', exact: true }).waitFor();
+        await dialog.locator('a[href*="#line-"]').first().click();
+        assert.ok(page.url().includes('/song/example-0#line-1-'));
+        assert.equal(await dialog.isVisible(), false, 'Example navigation dismisses lookup');
+        assert.deepEqual(writes, []);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
+
 });

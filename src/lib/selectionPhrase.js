@@ -8,5 +8,12 @@ export const MAX_SELECTION = 8;
  */
 export function selectionPhrase(selected) {
   const han = [...String(selected ?? '')].filter(isChinese).join('');
-  return han.length >= 1 && han.length <= MAX_SELECTION ? han : '';
+  return [...han].length >= 1 && [...han].length <= MAX_SELECTION ? han : '';
+}
+
+/** Typed searches must be an intact Han phrase, never silently strip words or punctuation. */
+export function typedPhrase(value) {
+  const text = String(value ?? '').trim();
+  const chars = [...text];
+  return chars.length >= 1 && chars.length <= MAX_SELECTION && chars.every(isChinese) ? text : '';
 }
