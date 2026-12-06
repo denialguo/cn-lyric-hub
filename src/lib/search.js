@@ -99,40 +99,29 @@ function scoreToken(entry, token, fuzzy) {
   return best;
 }
 
-// Every way to merge adjacent tokens, as-typed first.
-function groupings(tokens) {
-  const out = [];
-  for (let mask = 0; mask < 1 << Math.max(0, tokens.length - 1); mask++) {
-    const groups = [];
-    tokens.forEach((token, i) => {
-      if (i > 0 && mask & (1 << (i - 1))) groups[groups.length - 1] += token; else groups.push(token);
-    });
-    out.push(groups);
-  }
-  return out;
-}
-
 function scoreEntry(entry, query, fuzzy) {
-  const tokens = query.split(/\s+/).filter(Boolean);
-  // Whole-query hit (covers unspaced Han like "周杰伦七里香").
+  const tokens = query.split(/\s+/).map(normalize).filter(Boolean);
   const whole = normalize(query);
-  let total = 0;
-  let label = '';
-  if (whole && entry.both.some(key => key.includes(whole))) { total = 75; label = 'title'; }
-  // Try the tokens as typed, then with neighbours merged ("ye qu" -> "yequ"), so a spaced
-  // pinyin title still matches next to an artist word. Capped: 2^(n-1) groupings.
-  for (const grouping of groupings(tokens.slice(0, 6))) {
-    let sum = 0;
-    let first = '';
-    for (const token of grouping) {
-      const score = scoreToken(entry, token, fuzzy);
-      if (!score) { sum = 0; break; }
-      sum += score;
-      first ||= scoreToken.last;
+  let best = { score: whole && entry.both.some(key => key.includes(whole)) ? 75 : 0, matched: 'title' };
+  // Find the best adjacent grouping without enumerating 2^(n-1) combinations or dropping terms.
+  const prefixes = [0];
+  const labels = [''];
+  const maxLength = Math.max(0, ...[...entry.titleKeys, ...entry.artistKeys, ...entry.pinyinKeys].map(key => key.length)) + (fuzzy ? 2 : 0);
+  for (let start = 0; start < tokens.length; start++) {
+    if (prefixes[start] === undefined) continue;
+    let group = '';
+    for (let end = start; end < tokens.length; end++) {
+      group += tokens[end];
+      if (group.length > maxLength) break;
+      const score = scoreToken(entry, group, fuzzy);
+      if (score && (prefixes[end + 1] === undefined || prefixes[start] + score > prefixes[end + 1])) {
+        prefixes[end + 1] = prefixes[start] + score;
+        labels[end + 1] = labels[start] || scoreToken.last;
+      }
     }
-    if (sum > total) { total = sum; label = first; }
   }
-  return { score: total, matched: label };
+  if (prefixes[tokens.length] > best.score) best = { score: prefixes[tokens.length], matched: labels[tokens.length] };
+  return best;
 }
 
 /**

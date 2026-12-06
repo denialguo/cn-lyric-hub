@@ -238,4 +238,70 @@ test('learning tools work with real browser input without production requests', 
     });
   }
 
+  for (const width of [1280, 390]) {
+    await t.test(`multilingual search at ${width}px: complete queries, composition events and keyboard recovery`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      const page = await context.newPage();
+      const errors = [], writes = [];
+      const rows = [
+        { ...song, title_zh: '音乐学习歌曲' },
+        { ...song, id: 2, slug: 'long-title', title_zh: '', title_en: 'one two three four five six seven' },
+        { ...song, id: 3, slug: 'short-title', title_zh: '', title_en: 'one two three four five six' },
+      ];
+      page.on('pageerror', error => errors.push(error.message));
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+        if (url.origin === origin) return route.continue();
+        if (url.hostname !== 'learning-test.supabase.co') return route.abort();
+        if (url.pathname.endsWith('/songs')) return route.fulfill({ json: url.searchParams.has('slug') ? song : rows });
+        return route.fulfill({ json: [] });
+      });
+      try {
+        await page.goto(origin + '/', { waitUntil: 'networkidle' });
+        const input = page.getByRole('combobox');
+        await input.fill('one two three four five six seven');
+        let list = page.getByRole('listbox', { name: 'Search suggestions', exact: true });
+        await list.getByRole('option', { name: 'one two three four five six seven — Test Artist', exact: true }).waitFor();
+        assert.equal(await list.getByRole('option', { name: 'one two three four five six — Test Artist', exact: true }).count(), 0);
+        await input.fill('one two three four five six completelywrong');
+        await page.waitForFunction(() => document.querySelector('[role="combobox"]').getAttribute('aria-expanded') === 'false');
+        await input.fill('Learning');
+        await list.getByRole('option').first().waitFor();
+        await page.keyboard.press('ArrowDown');
+        assert.ok(await input.getAttribute('aria-activedescendant'));
+        await input.dispatchEvent('compositionstart', { data: '' });
+        await input.fill('音乐');
+        assert.equal(new URL(page.url()).searchParams.get('q'), 'Learning', 'Uncommitted IME text never changes the catalogue query');
+        assert.equal(await input.getAttribute('aria-expanded'), 'false');
+        assert.equal(await input.getAttribute('aria-activedescendant'), null, 'Hidden suggestions are not exposed as active');
+        await input.evaluate(element => {
+          for (const key of ['ArrowDown', 'Enter', 'Escape']) element.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }));
+        });
+        assert.equal(new URL(page.url()).pathname, '/', 'IME candidate keys cannot choose a song');
+        await input.evaluate(element => {
+          element.dispatchEvent(new CompositionEvent('compositionend', { data: '音乐', bubbles: true }));
+          // Safari can deliver the confirmation key after compositionend with isComposing=false.
+          element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        });
+        await page.waitForFunction(() => new URL(location.href).searchParams.get('q') === '音乐');
+        await list.getByRole('option').first().waitFor();
+        assert.equal(new URL(page.url()).pathname, '/');
+        await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+        assert.equal(await input.inputValue(), '');
+        assert.equal(await input.evaluate(element => document.activeElement === element), true);
+        assert.equal(await input.getAttribute('aria-activedescendant'), null);
+        await input.fill('Learning');
+        await list.getByRole('option').first().waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ path: path.join(tmpdir(), `cn-search-${width}.png`) });
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await page.waitForURL(`**/song/${song.slug}`);
+        assert.deepEqual(writes, []);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
+
 });
