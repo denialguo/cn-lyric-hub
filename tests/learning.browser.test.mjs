@@ -387,4 +387,79 @@ test('learning tools work with real browser input without production requests', 
     });
   }
 
+  for (const width of [1280, 390]) {
+    await t.test(`print study sheets at ${width}px: options, source positions, scripts and print styling`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      const page = await context.newPage();
+      const errors = [], writes = [];
+      await page.addInitScript(() => localStorage.setItem('prefs_learning-fixture', JSON.stringify({
+        0: { original_line: '音乐在这里', content: 'My study translation' },
+        3: { original_line: 'Old edited lyric', content: 'Stale translation must not appear' },
+      })));
+      page.on('pageerror', error => errors.push(error.message));
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+        if (url.origin === origin) return route.continue();
+        if (url.hostname !== 'learning-test.supabase.co') return route.abort();
+        if (url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: song });
+        return route.fulfill({ json: [] });
+      });
+      try {
+        await page.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
+        const sheet = page.locator('[data-print-lyrics]');
+        assert.equal(await sheet.isVisible(), false, 'Study sheet stays out of normal reading and keyboard navigation');
+        const before = await page.locator('#prerender-data').textContent();
+        const trigger = page.getByRole('button', { name: 'Print lyrics', exact: true });
+        await trigger.click();
+        const dialog = page.getByRole('dialog', { name: 'Print lyrics', exact: true });
+        await dialog.getByRole('checkbox', { name: 'Include English', exact: true }).uncheck();
+        await dialog.getByRole('checkbox', { name: 'Leave space for notes', exact: true }).check();
+        await page.evaluate(() => { window.printCalls = 0; window.print = () => { window.printCalls++; }; });
+        await dialog.getByRole('button', { name: 'Print / Save PDF', exact: true }).click();
+        assert.equal(await page.evaluate(() => window.printCalls), 1, 'Print opens only after the explicit user action');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ path: path.join(tmpdir(), `cn-print-options-${width}.png`) });
+        await page.setViewportSize({ width: 794, height: 1123 });
+        await page.emulateMedia({ media: 'print' });
+        assert.equal(await sheet.isVisible(), true);
+        assert.equal(await page.locator('#root').isVisible(), false, 'Navigation, player and discussion do not consume printed pages');
+        assert.deepEqual(await sheet.locator('.print-original').allTextContents(), ['音乐在这里', 'Hello', '我喜欢音乐']);
+        assert.equal(await sheet.locator('.print-pinyin').count(), 2);
+        assert.equal(await sheet.locator('.print-english').count(), 0);
+        assert.equal(await sheet.locator('.print-notes').count(), 3);
+        assert.equal(await sheet.locator('.print-stanza').count(), 1);
+        assert.deepEqual(await sheet.locator('.print-line').evaluateAll(elements => elements.map(element => element.value)), [1, 2, 4]);
+        assert.equal(await sheet.getByRole('link').getAttribute('href'), `https://cnlyrics.app/song/${song.slug}`);
+        assert.equal(await sheet.evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)');
+        assert.equal(await page.locator('html').evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)', 'Dark theme cannot fill unused paper with black');
+        assert.equal(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)');
+        assert.equal(await sheet.locator('.print-line').first().evaluate(element => getComputedStyle(element).breakInside), 'avoid');
+        await page.screenshot({ path: path.join(tmpdir(), `cn-study-sheet-${width}.png`), fullPage: true });
+        await page.emulateMedia({ media: 'screen' });
+        await dialog.getByRole('checkbox', { name: 'Include English', exact: true }).check();
+        await dialog.getByRole('checkbox', { name: 'Include pinyin', exact: true }).uncheck();
+        await dialog.getByRole('checkbox', { name: 'Leave space for notes', exact: true }).uncheck();
+        await page.emulateMedia({ media: 'print' });
+        assert.equal(await sheet.locator('.print-pinyin').count(), 0);
+        assert.equal(await sheet.locator('.print-english').count(), 2);
+        assert.deepEqual(await sheet.locator('.print-english').allTextContents(), ['My study translation', 'I like music'], 'Chosen translations print only while their source text matches');
+        assert.equal(await sheet.locator('.print-notes').count(), 0);
+        assert.equal(await sheet.getByText('Hello', { exact: true }).count(), 1);
+        await page.emulateMedia({ media: 'screen' });
+        await page.keyboard.press('Escape');
+        assert.equal(await trigger.evaluate(element => document.activeElement === element), true);
+        await page.getByRole('button', { name: 'Switch to Traditional Chinese', exact: true }).click();
+        await page.emulateMedia({ media: 'print' });
+        assert.ok((await sheet.locator('.print-original').first().textContent()).includes('音樂'));
+        assert.equal(await page.locator('#prerender-data').textContent(), before, 'Printing never rewrites source data');
+        await page.emulateMedia({ media: 'screen' });
+        assert.equal(await sheet.isVisible(), false);
+        assert.equal(await page.locator('#root').isVisible(), true);
+        assert.deepEqual(writes, []);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
+
 });

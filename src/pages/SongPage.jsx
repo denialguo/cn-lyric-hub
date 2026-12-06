@@ -20,6 +20,7 @@ import LineActions from '../components/LineActions';
 import ShareCardDialog from '../components/ShareCardDialog';
 import SelectionLookup from '../components/SelectionLookup';
 import SongShare from '../components/SongShare';
+import SongPrint from '../components/SongPrint';
 import { SaveSongButton } from '../components/SavedSongs';
 import { lineElementId, parseLineHash, resolveLine, buildLineHash } from '../lib/lineLinks';
 import { youtubeId } from '../lib/youtube';
@@ -351,6 +352,7 @@ const SongPage = () => {
   const englishLines = song.lyrics_english ? song.lyrics_english.split('\n') : [];
   const maxLines = Math.max(chineseLines.length, pinyinLines.length, englishLines.length);
   const lines = Array.from({ length: maxLines });
+  const effectiveEnglish = lines.map((_, i) => selectedLineTranslation(customTranslations[i], canonicalLines[i]) ?? (englishLines[i] || ""));
 
   // Same text as the prerendered hero (scripts/prerender.cjs songHero), so both render at one size.
   const { displayTitle, primaryArtist, displayArtist, showSecondaryArtist, heroArtists } = songHeading(song, scriptMode);
@@ -554,6 +556,7 @@ const SongPage = () => {
                  </div>
 
                  <SaveSongButton song={song} />
+                 <SongPrint slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
                  <SelectionLookup containerSelector="[data-lyric-list]" />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
@@ -581,7 +584,7 @@ const SongPage = () => {
            {/* LYRICS LIST */}
            <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={fontSettings.roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
             {(() => {
-              const effective = lines.map((_, i) => selectedLineTranslation(customTranslations[i], canonicalLines[i]) ?? (englishLines[i] || ""));
+              const effective = effectiveEnglish;
               return lines.map((_, index) => {
               const line = chineseLines[index] || ""; 
               const py = pinyinLines[index] || ""; 
