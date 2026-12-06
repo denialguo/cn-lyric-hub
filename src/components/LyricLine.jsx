@@ -7,6 +7,7 @@ const LyricLine = ({
   index, 
   originalText, 
   pinyin,
+  characterPronunciation,
   translatedText, 
   isActive, 
   fontSettings = { pinyin: 3, zh: 5, en: 3 },
@@ -14,6 +15,8 @@ const LyricLine = ({
   onClick,
   label,
   popup = true,
+  showPinyin: pinyinVisible = true,
+  showEnglish = true,
 }) => {
 
   // 7 steps (0-6): each row scales independently
@@ -24,13 +27,13 @@ const LyricLine = ({
   const zhClass = zhSizes[fontSettings.zh] || 'text-4xl';
   const enClass = enSizes[fontSettings.en] || 'text-base';
   const rtClass = rtSizes[fontSettings.pinyin] || 'text-base';
-  const showPinyin = fontSettings.pinyin >= 0;
+  const showPinyin = pinyinVisible && fontSettings.pinyin >= 0;
 
   const pinyinColor = lyricColors.pinyin !== 'default' ? lyricColors.pinyin : null;
   const hanziColor = lyricColors.hanzi !== 'default' ? lyricColors.hanzi : null;
   const englishColor = lyricColors.english !== 'default' ? lyricColors.english : null;
 
-  const aligned = useMemo(() => alignSyllables(originalText, pinyin), [originalText, pinyin]);
+  const aligned = useMemo(() => characterPronunciation ?? alignSyllables(originalText, pinyin), [originalText, pinyin, characterPronunciation]);
   const [fallback, setFallback] = useState(null);
   useEffect(() => {
     if (aligned || !showPinyin || !originalText || ![...originalText].some(isChinese)) return;
@@ -60,7 +63,7 @@ const LyricLine = ({
         return (
           <ruby key={i}>
             {char}
-            {showPinyin && (
+            {showPinyin && py && (
               <>
                 {/* rp is the fallback for engines without ruby support: 浪(làng) */}
                 <rp>(</rp>
@@ -81,7 +84,7 @@ const LyricLine = ({
   }, [originalText, aligned, fallback, rtClass, showPinyin, pinyinColor]);
 
   // A line originally sung in English is stored in both columns; show it once.
-  const showTranslation = Boolean(translatedText) && !repeatsOriginal(originalText, translatedText);
+  const showTranslation = showEnglish && Boolean(translatedText) && !repeatsOriginal(originalText, translatedText);
   const zhDefaultClass = isActive ? 'text-primary' : 'text-slate-200';
   
   // Check if line has any Chinese characters
@@ -100,7 +103,11 @@ const LyricLine = ({
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(index); }
       }}
-      onClick={() => onClick(index)}
+      onClick={event => {
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && (event.currentTarget.contains(selection.anchorNode) || event.currentTarget.contains(selection.focusNode))) return;
+        onClick(index);
+      }}
       className={`p-4 rounded-xl transition-all duration-300 cursor-pointer border hover:border-slate-700 ${
         isActive 
           ? 'bg-slate-800/80 border-primary/50 shadow-lg scale-[1.02]' 

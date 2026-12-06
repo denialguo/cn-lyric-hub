@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext';
 import { usePendingSubmissions } from '../hooks/usePendingSubmissions';
 import { useTheme } from '../context/ThemeContext';
 import ThemeSettings from './ThemeSettings';
+import SavedSongs from './SavedSongs';
 
 let announcedPending = false; // once per page load, not once per route
 
@@ -63,6 +64,7 @@ const Navbar = () => {
           <Link to="/add" className="hidden md:flex min-h-11 items-center gap-2 bg-white text-slate-900 px-4 rounded-full text-sm font-bold hover:bg-slate-200">
             <Plus size={16} /> Add Song
           </Link>
+          <SavedSongs />
           <ThemeSettings isOpen={openPanel === 'theme'} onToggle={() => setOpenPanel(openPanel === 'theme' ? null : 'theme')} />
           {!realAccount && <Link to="/login" onClick={closeMenu} className="flex min-h-11 items-center px-2 sm:px-3 text-sm font-semibold text-slate-300 hover:text-primary whitespace-nowrap">Sign In</Link>}
           <button ref={menuRef} onClick={() => setOpenPanel(openPanel === 'menu' ? null : 'menu')} aria-label={(realAccount ? `Account menu${accountName ? ` for ${accountName}` : ''}` : 'Navigation menu') + (pending ? `, ${pending} submissions waiting for review` : '')} aria-expanded={openPanel === 'menu'} aria-controls="navigation-menu" className={`relative flex h-11 w-11 items-center justify-center text-slate-300 hover:bg-white/10 ${realAccount ? 'rounded-full' : 'rounded-lg md:hidden'}`}>

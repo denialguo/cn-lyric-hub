@@ -47,7 +47,7 @@ const PrivacyPage = () => (
       <p>CN Lyrics sets no advertising or tracking cookies. We use your browser's local storage for two things:</p>
       <Bullets
         items={[
-          'Your preferences — dark or light mode, accent colour, Simplified or Traditional script, lyric font sizes and colours, and any unsaved draft of a song you are adding. These never leave your browser.',
+          'Your preferences — dark or light mode, accent colour, Simplified or Traditional script, lyric font sizes and colours, reading hints, saved songs, your vocabulary notebook and notes, and unsent drafts when adding a song or editing its lyrics. These are stored on this device and are not sent to our servers.',
           'Your sign-in session, if you sign in. This is what keeps you logged in between visits, and clearing it signs you out.',
         ]}
       />

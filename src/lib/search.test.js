@@ -59,3 +59,35 @@ test('highlight finds the match across scripts and leaves unmatched text alone',
   assert.deepEqual(highlight('海嶼你', '海屿'), [{ text: '海嶼', hit: true }, { text: '你', hit: false }]);
   assert.deepEqual(highlight('Nocturne', 'xyz'), [{ text: 'Nocturne', hit: false }]);
 });
+
+
+test('every query term matters, including terms beyond the old six-token cap', async () => {
+  const long = await buildIndex([
+    { id: 1, slug: 'long', title_en: 'one two three four five six seven', artist_en: 'Artist' },
+    { id: 2, slug: 'short', title_en: 'one two three four five six', artist_en: 'Artist' },
+  ]);
+  assert.deepEqual(searchIndex(long, 'one two three four five six seven').songs.map(hit => hit.song.id), [1]);
+  assert.deepEqual(searchIndex(long, 'one two three four five six completelywrong').songs, []);
+  assert.deepEqual(searchIndex(long, 'one two three four five six seven Artist').songs.map(hit => hit.song.id), [1]);
+});
+
+test('long spaced pinyin can merge across the sixth token and still include an artist name', async () => {
+  const long = await buildIndex([{ id: 1, slug: 'pinyin', title_zh: '明天我要嫁给你了', artist_en: 'Artist' }], async () => 'ming-tian-wo-yao-jia-gei-ni-le');
+  assert.deepEqual(searchIndex(long, 'ming tian wo yao jia gei ni le Artist').songs.map(hit => hit.song.id), [1]);
+  assert.deepEqual(searchIndex(long, 'ming tian wo yao jia gei ni le wrongartist').songs, []);
+  assert.equal(searchIndex(long, 'nonsense '.repeat(1000)).songs.length, 0);
+});
+
+
+test('topic-scoped search filters songs before fuzzy matching and scopes artist suggestions', async () => {
+  const scoped = await buildIndex([
+    { id: 1, slug: 'love', title_en: 'Nocturne', artist_en: 'Artist A', tags: ['Love'] },
+    { id: 2, slug: 'friend', title_en: 'Nocturen', artist_en: 'Artist B', tags: ['Friendship'] },
+    { id: 3, slug: 'untagged', title_en: 'Nocturne', artist_en: 'Artist A' },
+  ]);
+  const found = searchIndex(scoped, 'Nocturen', { topic: 'Love' });
+  assert.deepEqual(found.songs.map(hit => hit.song.id), [1]);
+  assert.equal(found.fuzzy, true, 'An exact match outside the topic cannot suppress a close match inside it');
+  assert.deepEqual(searchIndex(scoped, 'Artist', { topic: 'Love' }).artists.map(artist => [artist.name, artist.count]), [['Artist A', 1]]);
+  assert.deepEqual(searchIndex(scoped, 'Nocturne', { topic: 'Missing' }).songs, []);
+});

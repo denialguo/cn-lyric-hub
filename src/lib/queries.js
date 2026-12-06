@@ -4,6 +4,7 @@ import { recentActivityIds } from './recentActivity.js';
 import { artistNames, creditedTo, hasArtistPage, primaryArtistName } from './related.js';
 import { pickTrending, curatedSlugs } from './trending.js';
 import { collaborators } from './artistHub.js';
+import { topicArray } from './topicFilter.js';
 
 /**
  * The shared data-access seam.
@@ -76,7 +77,7 @@ export function buildNameFilter(term, { enColumns, zhColumns }) {
 }
 
 /** Search the whole catalogue, imports included. Returns [] on failure, never throws. */
-export async function searchSongs(term, { page = 0, pageSize = 36 } = {}) {
+export async function searchSongs(term, { page = 0, pageSize = 36, topic = '' } = {}) {
   const filter = buildNameFilter(term, {
     enColumns: ['title_en', 'artist_en'],
     zhColumns: ['title_zh', 'artist_zh'],
@@ -84,19 +85,37 @@ export async function searchSongs(term, { page = 0, pageSize = 36 } = {}) {
   if (!filter) return { songs: [], hasMore: false };
 
   const limit = (page + 1) * pageSize;
-  const { data, error } = await supabase
+  let query = supabase
     .from('songs')
     .select(CARD_COLUMNS)
     .or(filter)
     // Recently-edited first so freshly-curated songs surface above import order
     .order('updated_at', { ascending: false })
     .range(0, limit - 1);
+  if (topic) query = query.contains('tags', topicArray(topic));
+  const { data, error } = await query;
 
   if (error) {
     console.error('searchSongs failed:', error.message);
     return { songs: [], hasMore: false, error };
   }
   return { songs: data || [], hasMore: (data || []).length === limit };
+}
+
+/** Topic browsing uses exact array membership and never interpolates a filter expression. */
+export async function songsForTopic(topic, { page = 0, pageSize = 36 } = {}) {
+  if (!topic) return { songs: [], hasMore: false };
+  const limit = (page + 1) * pageSize;
+  const rows = [];
+  for (let from = 0; from <= limit; from += PAGE_CAP) {
+    const to = Math.min(from + PAGE_CAP - 1, limit);
+    const { data, error } = await supabase.from('songs').select(CARD_COLUMNS)
+      .contains('tags', topicArray(topic)).order('id').range(from, to);
+    if (error) return { songs: [], hasMore: false, error };
+    rows.push(...data || []);
+    if ((data || []).length < to - from + 1) break;
+  }
+  return { songs: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
 /** The full catalogue, gated on completeness (listed OR has a cover). */

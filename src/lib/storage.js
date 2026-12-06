@@ -44,8 +44,10 @@ export function writeString(key, value) {
 export function writeJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Quota exceeded or storage denied. Preferences are not worth an exception.
+    // Quota exceeded or storage denied. Callers can report an unsuccessful save.
+    return false;
   }
 }
 

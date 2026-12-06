@@ -1,9 +1,7 @@
 import React from 'react';
-import { useCataloguePage } from '../hooks/useCataloguePage';
 import { CatalogueNav, CatalogueLinks } from './CatalogueLinks';
 
-export default function CatalogueDiscovery() {
-  const { data } = useCataloguePage('home');
+export default function CatalogueDiscovery({ data }) {
   return <section className="mt-12 border-t border-white/10 pt-8" aria-labelledby="catalogue-heading">
     <h2 id="catalogue-heading" className="text-2xl font-semibold text-white mb-3">Explore the catalogue</h2>
     <CatalogueNav />

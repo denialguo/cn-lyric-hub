@@ -11,19 +11,25 @@ export function buildCatalogue(rows) {
     detail: song.artist_en || song.artist_zh || '',
   }));
   const counts = new Map();
+  const topicCounts = new Map();
   for (const song of rows.filter(song => song.slug)) {
+    for (const tag of new Set(Array.isArray(song.tags) ? song.tags.filter(tag => typeof tag === 'string' && tag.trim()) : [])) {
+      topicCounts.set(tag, (topicCounts.get(tag) || 0) + 1);
+    }
     for (const name of artistNames(song).filter(hasArtistPage)) counts.set(name, (counts.get(name) || 0) + 1);
   }
   const artists = [...counts].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([name, count]) => ({
     href: `/artist/${encodeURIComponent(name)}`, label: name,
     detail: `${count} ${count === 1 ? 'song' : 'songs'}`, count,
   }));
-  return { songs, artists };
+  const topics = [...topicCounts].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([name, count]) => ({ name, count }));
+  return { songs, artists, topics };
 }
 
 export function cataloguePage(catalogue, kind, page = 1) {
   if (kind === 'home') return {
     songs: catalogue.songs.slice(0, 6),
+    topics: catalogue.topics || [],
     artists: [...catalogue.artists].sort((a, b) => b.count - a.count).slice(0, 6),
   };
   if (kind === 'artists') return {

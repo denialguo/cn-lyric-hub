@@ -14,12 +14,21 @@ import { generatePinyin } from '../utils/lyrics';
 import { useArtistSelection } from '../hooks/useArtistSelection';
 import { publishSong, isSlugTaken, publishNoteComments } from '../lib/queries';
 import { newSongSlug, uniqueSlug } from '../lib/slugs';
-import { isAdmin, submitterName } from '../lib/identity';
+import { isAdmin, isRealAccount, submitterName } from '../lib/identity';
 import { submissionArtists } from '../lib/submissionArtists';
+import useSongEditDraft from '../hooks/useSongEditDraft';
+import SongEditDraft from '../components/SongEditDraft';
+import { lyricFields, lyricSnapshot, sameLyrics } from '../lib/songEditDraft';
 import { validateLyricSource } from '../lib/lyricMetadata';
 
-const EditSongPage = ({ isReviewMode = false }) => {
+export default function EditSongPage({ isReviewMode = false }) {
   const { id } = useParams();
+  const { user } = useAuth();
+  const draftKey = !isReviewMode && isRealAccount(user) ? `song-edit-draft:${user.id}:${id}` : null;
+  return <SongEditor key={draftKey || `${isReviewMode}:${id}`} id={id} isReviewMode={isReviewMode} draftKey={draftKey} />;
+}
+
+function SongEditor({ id, isReviewMode, draftKey }) {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const { toast, confirm } = useToast();
@@ -32,6 +41,7 @@ const EditSongPage = ({ isReviewMode = false }) => {
   const [tags, setTags] = useState([]);
   const { selectedArtists, setSelectedArtists, handleSelectArtist, handleRemoveArtist } = useArtistSelection();
   const [originalData, setOriginalData] = useState(null);
+  const [baseLyrics, setBaseLyrics] = useState(null);
   const [translatorNotes, setTranslatorNotes] = useState([]);
 
   const [formData, setFormData] = useState({
@@ -39,12 +49,15 @@ const EditSongPage = ({ isReviewMode = false }) => {
     lyrics_chinese: '', lyrics_pinyin: '', lyrics_english: '', bio: '', credits: '', year: '',
   });
 
+  const recovery = useSongEditDraft(draftKey, baseLyrics, formData, setFormData);
+
   useEffect(() => {
     let cancelled = false;
     const fetchData = async () => {
       setFetching(true);
       setFetchError('');
       setOriginalData(null);
+      setBaseLyrics(null);
       const tableName = isReviewMode ? 'song_submissions' : 'songs';
       const { data: song, error } = await supabase.from(tableName).select('*').eq('id', id).single();
 
@@ -64,6 +77,8 @@ const EditSongPage = ({ isReviewMode = false }) => {
           .from('song_artists')
           .select('artist_id, artists(*)')
           .eq('song_id', id);
+        if (cancelled) return;
+        if (!artistError && draftKey) setBaseLyrics(lyricSnapshot(song));
         if (artistError) setFetchError('Couldn’t load the song’s artists. Retry before editing.');
         if (linkedArtists) setSelectedArtists(linkedArtists.map((link) => link.artists).filter(Boolean));
       } else {
@@ -93,7 +108,7 @@ const EditSongPage = ({ isReviewMode = false }) => {
     };
     fetchData();
     return () => { cancelled = true; };
-  }, [id, navigate, isReviewMode, reloadKey]);
+  }, [id, navigate, isReviewMode, reloadKey, draftKey, setSelectedArtists]);
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
@@ -119,7 +134,7 @@ const EditSongPage = ({ isReviewMode = false }) => {
 
     // Existing imported lyrics may already contain metadata; only gate source
     // edits so an unrelated bio/cover/translation update isn't blocked.
-    if (formData.lyrics_chinese !== originalData?.lyrics_chinese) {
+    if (formData.lyrics_chinese !== (isReviewMode ? originalData : baseLyrics)?.lyrics_chinese) {
       const sourceReview = validateLyricSource(formData.lyrics_chinese, {
         title: formData.title_zh || formData.title_en,
         artist: selectedArtists[0]?.name_en || selectedArtists[0]?.name_zh,
@@ -166,6 +181,14 @@ const EditSongPage = ({ isReviewMode = false }) => {
     };
 
     try {
+      if (baseLyrics) {
+        const { data: latest, error } = await supabase.from('songs').select(lyricFields.join(',')).eq('id', id).single();
+        if (error) throw error;
+        if (!latest || !sameLyrics(baseLyrics, latest)) {
+          toast.error('Published lyrics changed while you were editing. Your draft is still here. Reopen the editor to compare versions.');
+          return;
+        }
+      }
       const targetSongId = isReviewMode ? formData.original_song_id : id;
       if (!await confirmLineEdit(supabase, targetSongId, formData.lyrics_chinese, confirm)) return;
       if (isReviewMode || isAdmin(user, profile)) {
@@ -174,6 +197,7 @@ const EditSongPage = ({ isReviewMode = false }) => {
           selectedArtists,
           isReviewMode ? { submissionId: id } : { songId: id },
         );
+        recovery.clearAfterSubmit(formData);
         toast.success(isReviewMode ? 'Approved & Published!' : 'Song saved!');
         if (isReviewMode) {
           const failed = await publishNoteComments(noteCommentRows(saved.id, user.id, translatorNotes, formData.lyrics_chinese));
@@ -189,6 +213,7 @@ const EditSongPage = ({ isReviewMode = false }) => {
         };
         const { error } = await supabase.from('song_submissions').insert([submissionPayload]);
         if (error) throw error;
+        recovery.clearAfterSubmit(formData);
         toast.success("Edit suggested! An admin will review your changes.");
         navigate(`/song/${formData.slug}`);
       }
@@ -351,6 +376,8 @@ const EditSongPage = ({ isReviewMode = false }) => {
 
           {isReviewMode && <TranslatorNotesPanel notes={translatorNotes} onChange={setTranslatorNotes} lyricsChinese={formData.lyrics_chinese} lyricsEnglish={formData.lyrics_english} />}
 
+          {draftKey && <SongEditDraft recovery={recovery} confirm={confirm} />}
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
             <LyricsEditor
               label="Chinese Characters" name="lyrics_chinese" value={formData.lyrics_chinese}
@@ -399,6 +426,4 @@ const EditSongPage = ({ isReviewMode = false }) => {
       </div>
     </div>
   );
-};
-
-export default EditSongPage;
+}
