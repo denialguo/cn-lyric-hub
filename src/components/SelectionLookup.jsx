@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Copy, Search } from 'lucide-react';
+import { BookOpen, Copy, Search } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import PhraseExplorer from './PhraseExplorer';
 import Dialog from './Dialog';
@@ -7,12 +7,13 @@ import { selectionPhrase, typedPhrase, MAX_SELECTION } from '../lib/selectionPhr
 import { generatePinyin } from '../utils/lyrics';
 
 /** A typed alternative to text selection makes contextual examples usable with keyboard and touch. */
-export default function SelectionLookup({ containerSelector }) {
+export default function SelectionLookup({ containerSelector, onSavePhrase }) {
   const { toast } = useToast();
   const id = useId();
   const trigger = useRef(null);
   const compositionEnd = useRef(null);
   const [phrase, setPhrase] = useState('');
+  const [sourceIndex, setSourceIndex] = useState(null);
   const [pinyin, setPinyin] = useState('');
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -29,6 +30,10 @@ export default function SelectionLookup({ containerSelector }) {
         const container = document.querySelector(containerSelector);
         const inside = selection && !selection.isCollapsed && container?.contains(selection.anchorNode) && container.contains(selection.focusNode);
         setPhrase(inside ? selectionPhrase(selection.toString()) : '');
+        const lineOf = node => (node?.nodeType === 1 ? node : node?.parentElement)?.closest('[data-lyric-index]');
+        const start = inside ? lineOf(selection.anchorNode) : null;
+        const end = inside ? lineOf(selection.focusNode) : null;
+        setSourceIndex(start && start === end ? Number(start.dataset.lyricIndex) : null);
       }, 250);
     };
     document.addEventListener('selectionchange', update);
@@ -54,6 +59,7 @@ export default function SelectionLookup({ containerSelector }) {
     if (!next) { setError(`Enter 1–${MAX_SELECTION} Chinese characters.`); return; }
     setError(''); setQuery(next);
   };
+  const savePhrase = (term, index) => { trigger.current?.focus(); setOpen(false); setPhrase(''); onSavePhrase(term, index); };
   const copy = async () => {
     try { await navigator.clipboard.writeText(phrase); toast.success('Copied'); } catch { toast.error('Couldn’t copy.'); }
   };
@@ -67,6 +73,7 @@ export default function SelectionLookup({ containerSelector }) {
         <div role="region" aria-label="Selected text" className="fixed bottom-20 left-1/2 z-[150] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-3 shadow-2xl">
           <span className="px-2 text-lg text-white">{phrase}</span>
           {pinyin && <span className="hidden text-sm text-cyan-300 sm:inline">{pinyin}</span>}
+          {onSavePhrase && <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => savePhrase(phrase, sourceIndex)} className={button}><BookOpen size={14} aria-hidden="true" /> Save phrase</button>}
           <button type="button" onMouseDown={event => event.preventDefault()} onClick={copy} className={button}><Copy size={14} aria-hidden="true" /> Copy</button>
           <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => explore(phrase)} className={button}><Search size={14} aria-hidden="true" /> Other songs</button>
         </div>
@@ -87,6 +94,7 @@ export default function SelectionLookup({ containerSelector }) {
           </div>
           {error && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-rose-300">{error}</p>}
         </form>
+        {query && onSavePhrase && <button type="button" onClick={() => savePhrase(query, query === phrase ? sourceIndex : null)} className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm text-primary"><BookOpen size={14} aria-hidden="true" /> Save phrase</button>}
         {query && <PhraseExplorer phrase={query} showClose={false} onClose={() => { setOpen(false); setPhrase(''); }} />}
       </Dialog>
     </>

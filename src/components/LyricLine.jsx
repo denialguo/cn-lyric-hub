@@ -102,7 +102,11 @@ const LyricLine = ({
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(index); }
       }}
-      onClick={() => onClick(index)}
+      onClick={event => {
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && (event.currentTarget.contains(selection.anchorNode) || event.currentTarget.contains(selection.focusNode))) return;
+        onClick(index);
+      }}
       className={`p-4 rounded-xl transition-all duration-300 cursor-pointer border hover:border-slate-700 ${
         isActive 
           ? 'bg-slate-800/80 border-primary/50 shadow-lg scale-[1.02]' 

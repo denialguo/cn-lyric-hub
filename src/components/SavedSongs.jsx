@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, Check, X } from 'lucide-react';
 import { sify, tify } from 'chinese-conv';
@@ -7,6 +7,8 @@ import { toggleSavedSong } from '../lib/savedSongs';
 import { useToast } from '../context/ToastContext';
 import { useTheme } from '../context/ThemeContext';
 import Dialog from './Dialog';
+
+const Notebook = lazy(() => import('./Notebook'));
 
 export function SaveSongButton({ song }) {
   const songs = useSavedSongs();
@@ -24,16 +26,22 @@ export function SaveSongButton({ song }) {
 
 export default function SavedSongs() {
   const [open, setOpen] = useState(false);
+  const [section, setSection] = useState('songs');
   const songs = useSavedSongs();
   const { scriptMode } = useTheme();
   const { toast } = useToast();
   const display = text => scriptMode === 'traditional' ? tify(text) : sify(text);
   return <>
-    <button type="button" aria-label="Saved songs" onClick={() => setOpen(true)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white">
+    <button type="button" aria-label="Your library" onClick={() => setOpen(true)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white">
       <Bookmark size={20} aria-hidden="true" />
     </button>
-    <Dialog open={open} onClose={() => setOpen(false)} title="Saved songs">
+    <Dialog open={open} onClose={() => setOpen(false)} title="Your library">
       <p className="mb-3 text-sm text-slate-400">Kept on this browser. No sign-in needed.</p>
+      <div role="group" aria-label="Library sections" className="mb-4 flex gap-2">
+        <button type="button" aria-pressed={section === 'songs'} onClick={() => setSection('songs')} className={`min-h-11 rounded-lg border px-4 text-sm hover:text-primary ${section === 'songs' ? 'border-slate-500 bg-slate-800 text-white' : 'border-slate-700 text-slate-400'}`}>Saved songs</button>
+        <button type="button" aria-pressed={section === 'notebook'} onClick={() => setSection('notebook')} className={`min-h-11 rounded-lg border px-4 text-sm hover:text-primary ${section === 'notebook' ? 'border-slate-500 bg-slate-800 text-white' : 'border-slate-700 text-slate-400'}`}>Vocabulary</button>
+      </div>
+      {section === 'notebook' ? <Suspense fallback={<p role="status" className="text-sm text-slate-400">Loading notebook…</p>}><Notebook onNavigate={() => setOpen(false)} /></Suspense> : <>
       {!songs.length && <p className="py-4 text-sm text-slate-300">Use “Save song” on a song you want to revisit.</p>}
       <ul className="divide-y divide-slate-800">
         {songs.map(song => {
@@ -48,6 +56,7 @@ export default function SavedSongs() {
           </li>;
         })}
       </ul>
+      </>}
     </Dialog>
   </>;
 }

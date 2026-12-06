@@ -107,9 +107,9 @@ test('learning tools work with real browser input without production requests', 
         assert.equal(await saved.getAttribute('aria-pressed'), 'true');
         await page.reload({ waitUntil: 'networkidle' });
         assert.equal(await saved.getAttribute('aria-pressed'), 'true');
-        const trigger = page.getByRole('button', { name: 'Saved songs', exact: true });
+        const trigger = page.getByRole('button', { name: 'Your library', exact: true });
         await trigger.click();
-        const dialog = page.getByRole('dialog', { name: 'Saved songs', exact: true });
+        const dialog = page.getByRole('dialog', { name: 'Your library', exact: true });
         await dialog.waitFor();
         assert.equal(await dialog.getByRole('link', { name: /学习歌曲/ }).count(), 1);
         for (let i = 0; i < 6; i++) {
@@ -461,5 +461,165 @@ test('learning tools work with real browser input without production requests', 
       } finally { await context.close(); }
     });
   }
+
+  for (const width of [1280, 390]) {
+    await t.test(`vocabulary notebook at ${width}px: context, editing, backups, exports and concurrent edits`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      const page = await context.newPage();
+      const errors = [], writes = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+        if (url.origin === origin) return route.continue();
+        if (url.hostname !== 'learning-test.supabase.co') return route.abort();
+        if (url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: song });
+        return route.fulfill({ json: [] });
+      });
+      try {
+        await page.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
+        const sourceBefore = await page.locator('#prerender-data').textContent();
+        const actions = page.getByRole('button', { name: 'Actions for line 1', exact: true });
+        await actions.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
+        assert.equal(await page.getByRole('button', { name: 'Save to notebook', exact: true }).evaluate(element => element === document.activeElement), true);
+        await page.keyboard.press('Enter');
+        let editor = page.getByRole('dialog', { name: 'Save to notebook', exact: true });
+        await editor.getByLabel('Word or line', { exact: true }).fill('音乐');
+        await editor.getByLabel('Your notes (optional)', { exact: true }).fill('A "music" phrase\n个人笔记 <b>not HTML</b>');
+        await editor.getByRole('button', { name: 'Save entry', exact: true }).click();
+        assert.equal(await actions.evaluate(element => element === document.activeElement), true);
+        await page.getByRole('button', { name: 'Your library', exact: true }).click();
+        const library = page.getByRole('dialog', { name: 'Your library', exact: true });
+        await library.getByRole('button', { name: 'Vocabulary', exact: true }).click();
+        let notebook = page.getByRole('region', { name: 'Vocabulary notebook', exact: true });
+        await notebook.getByRole('heading', { name: '音乐', exact: true }).waitFor();
+        assert.equal(await notebook.locator('b').count(), 0, 'Personal notes render as plain text');
+        const source = notebook.getByRole('link', { name: /Source line/ });
+        assert.match(await source.getAttribute('href'), /^\/song\/learning-fixture#line-1-/);
+        await notebook.getByRole('button', { name: 'Edit entry', exact: true }).click();
+        editor = page.getByRole('dialog', { name: 'Edit notebook entry', exact: true });
+        assert.ok((await editor.getByLabel('Your notes (optional)', { exact: true }).inputValue()).includes('<b>not HTML</b>'));
+        await editor.getByLabel('Your notes (optional)', { exact: true }).fill('Edited note\nwith a tab\there and "quotes"');
+        await editor.getByRole('button', { name: 'Save entry', exact: true }).click();
+        const find = notebook.getByRole('searchbox', { name: 'Find saved words or lines', exact: true });
+        await find.fill('不存在'); await notebook.getByRole('status').getByText('No matching entries.', { exact: true }).waitFor();
+        await find.fill('音樂'); await notebook.getByRole('heading', { name: '音乐', exact: true }).waitFor();
+        const ankiDownload = page.waitForEvent('download');
+        await notebook.getByRole('button', { name: 'Export all for Anki', exact: true }).click();
+        const tsv = await readFile(await (await ankiDownload).path(), 'utf8');
+        assert.ok(tsv.startsWith('#separator:Tab\n#html:false\n#columns:Front\tBack\n'));
+        assert.ok(tsv.includes('Edited note\nwith a tab\there and ""quotes""'));
+        assert.ok(tsv.includes('https://cnlyrics.app/song/learning-fixture#line-1-'));
+        await writeFile(path.join(tmpdir(), `cn-notebook-export-${width}.tsv`), tsv);
+        const backupDownload = page.waitForEvent('download');
+        await notebook.getByRole('button', { name: 'Download backup', exact: true }).click();
+        const backup = await readFile(await (await backupDownload).path(), 'utf8');
+        const saved = JSON.parse(backup).notes[0];
+        assert.equal(saved.original, '音乐在这里');
+        assert.equal(saved.pinyin, 'yīn yuè zài zhè lǐ');
+        assert.equal(saved.english, 'Music is here');
+        const otherTab = await context.newPage();
+        await otherTab.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
+        await otherTab.getByRole('button', { name: 'Your library', exact: true }).click();
+        await otherTab.getByRole('button', { name: 'Vocabulary', exact: true }).click();
+        const otherNotebook = otherTab.getByRole('region', { name: 'Vocabulary notebook', exact: true });
+        await otherNotebook.getByRole('heading', { name: '音乐', exact: true }).waitFor();
+        await page.bringToFront();
+        await notebook.getByRole('button', { name: 'Remove 音乐 from notebook', exact: true }).click();
+        await otherNotebook.getByText('Save a phrase or use a line’s actions to start your notebook.', { exact: true }).waitFor();
+        await notebook.getByLabel('Import backup', { exact: true }).focus();
+        assert.ok(await notebook.getByLabel('Import backup', { exact: true }).evaluate(element => parseFloat(getComputedStyle(element.parentElement).outlineWidth) >= 2), 'File import has a visible keyboard focus indicator');
+        await notebook.getByLabel('Import backup', { exact: true }).setInputFiles({ name: 'notebook.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+        await notebook.getByRole('heading', { name: '音乐', exact: true }).waitFor();
+        const beforeInvalid = await page.evaluate(() => localStorage.getItem('lyric-notebook'));
+        await notebook.getByLabel('Import backup', { exact: true }).setInputFiles({ name: 'notebook.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+        await page.getByText('0 entries added; 1 existing entry kept', { exact: true }).waitFor();
+        await notebook.getByLabel('Import backup', { exact: true }).setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('invalid') });
+        await notebook.getByRole('alert').getByText('This backup isn’t a valid CN Lyrics notebook. No notes were changed.', { exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => localStorage.getItem('lyric-notebook')), beforeInvalid);
+        await notebook.getByRole('button', { name: 'Edit entry', exact: true }).click();
+        editor = page.getByRole('dialog', { name: 'Edit notebook entry', exact: true });
+        await editor.getByLabel('Your notes (optional)', { exact: true }).fill('Stale edit');
+        await otherNotebook.getByRole('button', { name: 'Edit entry', exact: true }).click();
+        const otherEditor = otherTab.getByRole('dialog', { name: 'Edit notebook entry', exact: true });
+        await otherEditor.getByLabel('Your notes (optional)', { exact: true }).fill('From another tab');
+        await otherEditor.getByRole('button', { name: 'Save entry', exact: true }).click();
+        await editor.getByRole('button', { name: 'Save entry', exact: true }).click();
+        await editor.getByRole('alert').getByText('This entry changed or was removed in another tab. Your notebook has been kept. Copy your edits before closing.', { exact: true }).waitFor();
+        await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await notebook.getByText('From another tab', { exact: true }).waitFor();
+        await otherTab.close();
+        await notebook.getByRole('button', { name: 'Edit entry', exact: true }).click();
+        editor = page.getByRole('dialog', { name: 'Edit notebook entry', exact: true });
+        await editor.getByLabel('Your notes (optional)', { exact: true }).fill('Blocked save');
+        await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; });
+        await editor.getByRole('button', { name: 'Save entry', exact: true }).click();
+        await editor.getByRole('alert').getByText('Couldn’t save the notebook. Browser storage may be full or disabled.', { exact: true }).waitFor();
+        await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+        assert.equal(await notebook.getByText('Blocked save', { exact: true }).count(), 0);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ path: path.join(tmpdir(), `cn-notebook-${width}.png`) });
+        await notebook.getByRole('link', { name: /Source line/ }).click();
+        assert.ok(new URL(page.url()).hash.startsWith('#line-1-'));
+        await page.reload({ waitUntil: 'networkidle' });
+        if (width === 1280) {
+          await page.locator('#line-1').scrollIntoViewIfNeeded();
+          const first = await page.locator('#line-1 ruby').nth(0).boundingBox(), second = await page.locator('#line-1 ruby').nth(1).boundingBox();
+          const y = first.y + first.height * .75;
+          await page.mouse.move(first.x + 1, y); await page.mouse.down();
+          await page.mouse.move(second.x + second.width - 1, y, { steps: 8 }); await page.mouse.up();
+          assert.equal(await page.getByRole('dialog').count(), 0, 'Selecting lyric text cannot open discussion or seek playback');
+        } else {
+          await page.evaluate(() => {
+            const ruby = document.querySelectorAll('#line-1 ruby');
+            const range = document.createRange(); range.setStart(ruby[0].firstChild, 0); range.setEnd(ruby[1].firstChild, 1);
+            getSelection().removeAllRanges(); getSelection().addRange(range); document.dispatchEvent(new Event('selectionchange'));
+          });
+        }
+        await page.getByRole('region', { name: 'Selected text', exact: true }).getByRole('button', { name: 'Save phrase', exact: true }).click();
+        editor = page.getByRole('dialog', { name: 'Edit notebook entry', exact: true });
+        assert.equal(await editor.getByLabel('Your notes (optional)', { exact: true }).inputValue(), 'From another tab', 'Saving the same phrase/context reopens the existing entry');
+        await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+        assert.equal(await page.locator('#prerender-data').textContent(), sourceBefore);
+        assert.deepEqual(writes, []);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
+
+  await t.test('an unreadable notebook stays intact and can be backed up without false success', async () => {
+    const context = await browser.newContext();
+    await context.addInitScript(() => { localStorage.setItem('lyric-notebook', '{broken notebook'); localStorage.setItem('theme-mode', 'light'); });
+    const page = await context.newPage();
+    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    try {
+      await page.goto(origin + '/');
+      await page.getByRole('button', { name: 'Your library', exact: true }).click();
+      await page.getByRole('button', { name: 'Vocabulary', exact: true }).click();
+      const notebook = page.getByRole('region', { name: 'Vocabulary notebook', exact: true });
+      await notebook.getByRole('alert').waitFor();
+      const contrast = await notebook.getByRole('alert').evaluate(element => {
+        const luminance = value => {
+          const channels = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(channel => { const scaled = channel / 255; return scaled <= .04045 ? scaled / 12.92 : ((scaled + .055) / 1.055) ** 2.4; });
+          return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+        };
+        const background = luminance(getComputedStyle(element.closest('dialog')).backgroundColor);
+        const ratio = node => { const foreground = luminance(getComputedStyle(node).color); return (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05); };
+        return Math.min(ratio(element), ratio(element.closest('dialog').querySelector('p.text-slate-400')));
+      });
+      assert.ok(contrast >= 4.5, `Light-mode dialog text contrast: ${contrast}`);
+      await page.screenshot({ path: path.join(tmpdir(), 'cn-notebook-error-light.png') });
+      const download = page.waitForEvent('download');
+      await notebook.getByRole('button', { name: 'Download backup', exact: true }).click();
+      assert.equal(await readFile(await (await download).path(), 'utf8'), '{broken notebook');
+      await notebook.getByRole('button', { name: 'Add entry', exact: true }).click();
+      const editor = page.getByRole('dialog', { name: 'Save to notebook', exact: true });
+      await editor.getByLabel('Word or line', { exact: true }).fill('朋友');
+      await editor.getByRole('button', { name: 'Save entry', exact: true }).click();
+      await editor.getByRole('alert').getByText('Couldn’t read this notebook. Your data has been kept. Download a backup before making changes.', { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('lyric-notebook')), '{broken notebook');
+      assert.equal(await editor.isVisible(), true, 'Failed save keeps the entered text available');
+    } finally { await context.close(); }
+  });
 
 });

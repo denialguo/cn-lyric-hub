@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef } from 'react';
+import { useLayoutEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 /** Native modality provides focus containment, background inertness and focus restoration. */
 export default function Dialog({ open, onClose, title, children }) {
   const ref = useRef(null);
   const titleId = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const dialog = ref.current;
     dialog.showModal();

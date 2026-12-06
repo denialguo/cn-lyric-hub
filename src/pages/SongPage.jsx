@@ -21,6 +21,8 @@ import ShareCardDialog from '../components/ShareCardDialog';
 import SelectionLookup from '../components/SelectionLookup';
 import SongShare from '../components/SongShare';
 import SongPrint from '../components/SongPrint';
+import NotebookEditor from '../components/NotebookEditor';
+import { noteFromLine } from '../lib/notebook';
 import { SaveSongButton } from '../components/SavedSongs';
 import { lineElementId, parseLineHash, resolveLine, buildLineHash } from '../lib/lineLinks';
 import { youtubeId } from '../lib/youtube';
@@ -107,6 +109,8 @@ const SongPage = () => {
   const { hash } = useLocation();
   const [flashLine, setFlashLine] = useState(null);
   const [cardLine, setCardLine] = useState(null);
+  const [notebookEntry, setNotebookEntry] = useState(null);
+  useEffect(() => { setNotebookEntry(null); }, [slug]);
   const [showTop, setShowTop] = useState(false);
   const { scriptMode, toggleScript, lyricColors, setLyricColors } = useTheme(); 
   
@@ -557,7 +561,7 @@ const SongPage = () => {
 
                  <SaveSongButton song={song} />
                  <SongPrint slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
-                 <SelectionLookup containerSelector="[data-lyric-list]" />
+                 <SelectionLookup containerSelector="[data-lyric-list]" onSavePhrase={(term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index]))} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>
@@ -593,7 +597,7 @@ const SongPage = () => {
               if (!line.trim() && !activeTranslation.trim()) return <div key={index} className="h-6"></div>;
 
               return (
-                <div key={index} id={lineElementId(index)} className={`group/line relative scroll-mt-24 rounded-xl transition-shadow duration-700 ${flashLine === index ? 'ring-2 ring-primary shadow-[0_0_0_6px_rgb(var(--color-primary-rgb)/0.15)]' : ''}`}>
+                <div key={index} id={lineElementId(index)} data-lyric-index={index} className={`group/line relative scroll-mt-24 rounded-xl transition-shadow duration-700 ${flashLine === index ? 'ring-2 ring-primary shadow-[0_0_0_6px_rgb(var(--color-primary-rgb)/0.15)]' : ''}`}>
                   <LyricLine
                     index={index}
                     originalText={line}
@@ -615,7 +619,7 @@ const SongPage = () => {
                   )}
                   <LineActions index={index} canonicalLines={canonicalLines}
                     line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
-                    onCard={setCardLine} />
+                    onCard={setCardLine} onNotebook={lineIndex => setNotebookEntry(noteFromLine(song, lineIndex, undefined, effectiveEnglish[lineIndex]))} />
                 </div>
               );
             });
@@ -728,6 +732,7 @@ const SongPage = () => {
       <RelatedSongs song={song} />
       {showTop && <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         className="fixed bottom-4 right-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 text-slate-300 shadow-lg hover:text-white"><ArrowUp size={18} aria-hidden="true" /></button>}
+      {notebookEntry && <NotebookEditor entry={notebookEntry} onClose={() => setNotebookEntry(null)} />}
       {cardLine !== null && <ShareCardDialog onClose={() => setCardLine(null)} data={{
         title: displayTitle, artist: primaryArtist,
         original: chineseLines[cardLine] || '', pinyin: fontSettings.pinyin >= 0 ? pinyinLines[cardLine] || '' : '',

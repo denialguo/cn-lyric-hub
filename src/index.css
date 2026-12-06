@@ -209,6 +209,9 @@ ruby rt {
 /* Keep catalogue accents readable on the existing light surfaces. */
 .light .text-primary { color: color-mix(in srgb, rgb(var(--color-primary-rgb)) 60%, #0f172a); }
 .light .text-emerald-400 { color: #047857; }
+.light .text-rose-300 { color: #9f1239; }
+.light dialog .text-slate-400 { color: #475569 !important; }
+.light dialog input.border-slate-700, .light dialog textarea.border-slate-700 { border-color: #64748b !important; }
 
 /* Song page: one-time pointer to the appearance panel, anchored under its button. */
 .appearance-hint {
