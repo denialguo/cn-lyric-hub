@@ -272,3 +272,26 @@ test('only the homepage preloads the self-hosted heading font', async () => {
   assert.ok(!pages.get('songs').includes(preload));
   assert.ok(!songPage(template, song).includes(preload));
 });
+
+test('published fingerprints follow content across songs, artists and directories, not build assets or counters', async () => {
+  const { publishedPages } = require('./prerender.cjs');
+  const song = { id: 1, slug: 'fingerprint-song', title_zh: '音乐', artist_en: 'Artist', lyrics_chinese: '音乐在这里', lyrics_pinyin: 'yīn yuè zài zhè lǐ', lyrics_english: 'Music is here', created_at: '2026-01-01', bio: 'About this song' };
+  const snapshots = async (data, shell = template) => {
+    publishedPages.clear();
+    songPage(shell, data);
+    artistPage(shell, 'Artist', [data]);
+    await cataloguePages(shell, [data]);
+    return new Map(publishedPages);
+  };
+  const baseline = await snapshots(song);
+  const rebuilt = await snapshots({ ...song, views: 500, updated_at: '2026-12-01', source: 'import', submitted_by: 'Other' }, template.replace('</head>', '<script src="/assets/new-hash.js"></script></head>'));
+  assert.deepEqual(rebuilt, baseline);
+  for (const field of ['lyrics_chinese', 'lyrics_pinyin', 'lyrics_english', 'bio']) {
+    const changed = await snapshots({ ...song, [field]: song[field] + ' changed' });
+    assert.notEqual(changed.get('https://cnlyrics.app/song/fingerprint-song'), baseline.get('https://cnlyrics.app/song/fingerprint-song'), field);
+  }
+  const renamed = await snapshots({ ...song, title_zh: '新音乐' });
+  for (const url of ['https://cnlyrics.app/song/fingerprint-song', 'https://cnlyrics.app/artist/Artist', 'https://cnlyrics.app/songs', 'https://cnlyrics.app/']) {
+    assert.notEqual(renamed.get(url), baseline.get(url), url);
+  }
+});

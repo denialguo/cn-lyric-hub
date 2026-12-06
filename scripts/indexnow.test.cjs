@@ -78,3 +78,37 @@ test('successful batches persist if a later batch fails, then resume only remain
   assert.equal((await run({ stateFile, fetcher: mocked })).length, 2);
   assert.equal(Object.keys(JSON.parse(fs.readFileSync(stateFile)).pages).length, 1002);
 });
+
+test('the immutable deployment must match and a production change stops submission without advancing state', async t => {
+  const different = { ...manifest, pages: { [url]: fingerprint('new content') } };
+  different.id = fingerprint({ deployment: different.deployment, pages: different.pages });
+  await assert.rejects(activeManifest(async address => address.includes('production-test.vercel.app') ? json(different) : fetcher(address)), /differs/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'indexnow-race-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const stateFile = path.join(dir, 'state.json');
+  let reads = 0;
+  let posts = 0;
+  const racing = async (address, options) => {
+    if (options?.method === 'POST') { posts++; throw new Error('Must stop before submission'); }
+    if (address === 'https://cnlyrics.app/indexnow-manifest.json') reads++;
+    const active = reads === 1 ? manifest : different;
+    return json(address.endsWith('build-info.json') ? { manifestId: active.id, deployment: active.deployment } : active);
+  };
+  await assert.rejects(run({ stateFile, fetcher: racing }), /changed during submission/);
+  assert.equal(posts, 0);
+  assert.equal(fs.existsSync(stateFile), false);
+});
+
+test('network failures retry, while long rate-limit delays defer to the next scheduled run', async () => {
+  let calls = 0;
+  const waits = [];
+  assert.equal(await submit([url], { fetcher: async () => {
+    if (++calls < 3) throw new Error('Network unavailable');
+    return new Response('', { status: 200 });
+  }, sleep: async ms => waits.push(ms) }), 200);
+  assert.deepEqual(waits, [1000, 2000]);
+  await assert.rejects(submit([url], {
+    fetcher: async () => new Response('', { status: 429, headers: { 'Retry-After': '3600' } }),
+    sleep: async () => assert.fail('Do not wait an hour inside a CI run'),
+  }), /deferred/);
+});

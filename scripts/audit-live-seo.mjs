@@ -13,10 +13,11 @@
  *
  * Checks: robots.txt; sitemap (unique, one host, lastmod spread); every sitemap URL as Googlebot
  * Smartphone (200 in one hop, X-Robots-Tag, meta robots, one self-canonical, unique title and
- * description, H1, song snapshot key and first lyric line present in the HTML); UA parity;
+ * description, H1, song snapshot key and first lyric line present in the HTML); Googlebot/Bingbot UA parity;
  * structured-data targets; every vercel.json redirect (permanent, one hop to the right page whose
  * canonical is that page) and the same aliases on the old domain; host variants; real 404s for
- * bogus paths; client-only routes reaching the app shell.
+ * bogus paths; query canonicals; client-only routes reaching the app shell. Short-page warnings
+ * remain advisory; confirmed failures exit nonzero.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -42,6 +43,7 @@ const CHECK_OLD_DOMAIN = CHECK_REDIRECTS && BASE === SITE && !process.argv.inclu
 
 export const UA = {
   googlebot: 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+  bingbot: 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
   browser: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
 };
 
@@ -76,6 +78,14 @@ export function inspectHtml(html) {
     bytes: Buffer.byteLength(html),
   };
 }
+
+// Headers can block indexing even when the HTML is identical.
+export const sameCrawlResponse = (a, b) => a.status === b.status && a.body === b.body &&
+  a.xRobots === b.xRobots && a.location === b.location;
+
+export const snapshotMatches = (live, db) => Boolean(live && live.songs === db.songs &&
+  live.latestSongUpdate === db.latestSongUpdate &&
+  (!db.catalogueFingerprint || live.catalogueFingerprint === db.catalogueFingerprint));
 
 const onBase = url => { const u = new URL(url); return u.origin === SITE ? BASE + u.pathname + u.search : url; };
 
@@ -137,12 +147,12 @@ async function databaseChecks(sitemapSet, problem) {
   const db = await readContentVersion(url, key);
   const res = await get(`${BASE}/build-info.json`, UA.browser);
   const live = res.status === 200 ? JSON.parse(res.body) : null;
-  if (!live || live.songs !== db.songs || live.latestSongUpdate !== db.latestSongUpdate) problem('stale-snapshot', `${BASE}/build-info.json`, { live, db });
+  if (!snapshotMatches(live, db)) problem('stale-snapshot', `${BASE}/build-info.json`, { live, db });
   return { dbSongs: slugs.length, missingFromSitemap: missing.length, live, db };
 }
 
 async function main() {
-  const report = { base: BASE, at: new Date().toISOString(), problems: [] };
+  const report = { base: BASE, at: new Date().toISOString(), problems: [], warnings: [] };
   const problem = (kind, url, detail) => report.problems.push({ kind, url, detail });
 
   const robots = await get(`${BASE}/robots.txt`);
@@ -174,7 +184,8 @@ async function main() {
     if (r.status === 200 && info.canonical !== loc) problem('canonical-mismatch', loc, info.canonical);
     if (info.canonicalCount > 1) problem('multiple-canonicals', loc, info.canonicalCount);
     if (r.status === 200 && !info.h1) problem('no-h1', loc);
-    if (r.status === 200 && info.textLength < 200) problem('thin-initial-html', loc, info.textLength);
+    // A short directory or utility page is a review signal, not proof of an indexing failure.
+    if (r.status === 200 && info.textLength < 200) report.warnings.push({ kind: 'short-initial-html', url: loc, detail: info.textLength });
     if (loc.includes('/song/')) {
       if (info.prerenderKey !== decodeURIComponent(loc.split('/song/')[1])) problem('song-prerender-key-mismatch', loc, info.prerenderKey);
       if (info.lyricInHtml === false) problem('song-lyrics-missing-from-html', loc);
@@ -196,14 +207,29 @@ async function main() {
     return { url: u, status: r.status };
   });
 
-  // UA parity on a sample: does Googlebot get the same bytes as a browser?
+  // These requests test UA handling; they do not impersonate a verified search-engine IP.
   const step = Math.max(1, Math.floor(locs.length / 25));
   const sample = locs.filter((l, i) => i % step === 0 || /hong-kong|falling-tears|ji-hou-feng/.test(l)).slice(0, 40);
   report.uaParity = await pool(sample, async loc => {
-    const [g, b] = await Promise.all([get(onBase(loc), UA.googlebot), get(onBase(loc), UA.browser)]);
-    const same = g.status === b.status && g.body === b.body;
-    if (!same) problem('ua-difference', loc, `${g.status}/${b.status} ${g.body.length}/${b.body.length}`);
-    return { loc, same };
+    const [googlebot, bingbot, browser] = await Promise.all([
+      get(onBase(loc), UA.googlebot), get(onBase(loc), UA.bingbot), get(onBase(loc), UA.browser),
+    ]);
+    const googleSame = sameCrawlResponse(googlebot, browser);
+    const bingSame = sameCrawlResponse(bingbot, browser);
+    for (const [crawler, response, same] of [['googlebot', googlebot, googleSame], ['bingbot', bingbot, bingSame]]) {
+      if (!same) problem('ua-difference', loc, { crawler, status: response.status, browserStatus: browser.status,
+        xRobots: response.xRobots, browserXRobots: browser.xRobots });
+    }
+    return { loc, same: googleSame && bingSame, googlebot: googleSame, bingbot: bingSame };
+  });
+
+  // Search and tracking variants must consolidate to the existing canonical, not become pages.
+  const queryPages = [SITE + '/', ...sample.filter(loc => loc.includes('/song/')).slice(0, 2)];
+  report.queryVariants = await pool(queryPages.flatMap(loc => ['?utm_source=bing-audit', '?q=music&tab=all'].map(query => ({ loc, query }))), async ({ loc, query }) => {
+    const r = await get(onBase(loc) + query, UA.bingbot);
+    const canonical = r.status === 200 ? inspectHtml(r.body).canonical : null;
+    if (r.status !== 200 || canonical !== loc) problem('query-canonical', loc + query, { status: r.status, canonical });
+    return { url: loc + query, status: r.status, canonical };
   });
 
   if (CHECK_REDIRECTS && fs.existsSync('vercel.json')) {
@@ -262,9 +288,13 @@ async function main() {
 
   fs.writeFileSync(OUT, JSON.stringify(report, null, 2));
   const counts = report.problems.reduce((acc, p) => ({ ...acc, [p.kind]: (acc[p.kind] || 0) + 1 }), {});
-  console.log(JSON.stringify({ base: BASE, sitemap: report.sitemap, problemCounts: counts, redirects: report.redirects?.length, oldDomainRedirects: report.oldDomainRedirects?.length,
+  console.log(JSON.stringify({ base: BASE, sitemap: report.sitemap, problemCounts: counts, warnings: report.warnings.length, redirects: report.redirects?.length, oldDomainRedirects: report.oldDomainRedirects?.length,
     notFound: report.notFound, appShell: report.appShell, database: report.database, variants: report.variants }, null, 2));
   console.log(`Full report: ${OUT}`);
+  return report;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().then(report => { process.exitCode = report.problems.length ? 1 : 0; })
+    .catch(error => { console.error(error.message); process.exitCode = 1; });
+}
