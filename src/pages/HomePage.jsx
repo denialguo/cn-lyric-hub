@@ -21,7 +21,7 @@ import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
 import { tify, sify } from 'chinese-conv';
 import { listSongs, randomSongSlug, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds, songsForTopic, songsByLevel } from '../lib/queries';
-import { levelLabel, READING_LEVELS } from '../lib/readingLevel';
+import { levelLabel, READING_LEVELS } from '../lib/readingLevelLabels';
 import { readString, writeString } from '../lib/storage';
 import { SITE_NAME, HOME_TITLE, HOME_DESCRIPTION, websiteJsonLd } from '../lib/pageMeta';
 
