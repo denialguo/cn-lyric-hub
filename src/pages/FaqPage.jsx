@@ -115,7 +115,7 @@ const FaqPage = () => {
       </Helmet>
       <Navbar />
 
-      <div className="max-w-3xl mx-auto px-6 py-16">
+      <div role="main" className="max-w-3xl mx-auto px-6 py-16">
         <div className="text-center mb-12">
           <div className="inline-flex items-center gap-2 bg-primary/10 text-primary border border-primary/20 px-4 py-1.5 rounded-full text-sm font-bold mb-6">
             <HelpCircle size={16} /> Help Center

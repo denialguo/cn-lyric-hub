@@ -400,6 +400,7 @@ const SongPage = () => {
       <Navbar />
 
       {/* HERO SECTION */}
+      <main>
       <div className="relative overflow-hidden" data-song-hero>
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 to-slate-950 hero-gradient z-10 pointer-events-none" />
         {song.cover_url && !coverFailed ? (
@@ -449,9 +450,9 @@ const SongPage = () => {
            
            {/* Controls Header */}
            <div className="flex flex-wrap justify-between items-center gap-2 mb-4 relative z-50">
-             <h3 className="text-xl font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+             <h2 className="text-xl font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
               <Music className="w-5 h-5" /> Lyrics
-             </h3>
+             </h2>
              <div className="flex flex-wrap gap-2 items-center">
                  
                  {/* SETTINGS DROPDOWN */}
@@ -650,7 +651,7 @@ const SongPage = () => {
            {/* Bio */}
            {song.bio && (
              <div className="mt-16 pt-10 border-t border-slate-800/50">
-               <h3 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> About This Song</h3>
+               <h2 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> About This Song</h2>
                <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{song.bio}</div>
              </div>
            )}
@@ -658,7 +659,7 @@ const SongPage = () => {
            {/* Credits */}
            {song.credits && (
              <div className="mt-10 pt-10 border-t border-slate-800/50">
-               <h3 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> Credits</h3>
+               <h2 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> Credits</h2>
                <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{song.credits}</div>
              </div>
            )}
@@ -675,7 +676,7 @@ const SongPage = () => {
               <VideoEmbed videoId={videoId} title={`${displayTitle} music video`} />
             </div>}
              <div className="order-3 bg-slate-900/50 p-6 rounded-2xl border border-slate-800">
-                <h4 className="font-bold text-white mb-4">Song Details</h4>
+                <h2 className="font-bold text-white mb-4">Song Details</h2>
                 <div className="space-y-3 text-sm">
                    <div className="flex justify-between text-slate-400">
                      <span>Added</span>
@@ -752,6 +753,7 @@ const SongPage = () => {
         </AnimatePresence>
       </div>
       <RelatedSongs song={song} />
+      </main>
       {showTop && <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         className="fixed bottom-4 right-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 text-slate-300 shadow-lg hover:text-white"><ArrowUp size={18} aria-hidden="true" /></button>}
       {notebookEntry && <NotebookEditor entry={notebookEntry} onClose={() => setNotebookEntry(null)} />}

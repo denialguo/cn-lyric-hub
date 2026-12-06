@@ -95,10 +95,10 @@ const CommentsSection = ({ songId }) => {
 
   return (
     <div className="max-w-2xl">
-      <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+      <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
         <MessageSquare className="text-primary" /> Comments
         <span className="text-slate-500 text-sm">({comments.length})</span>
-      </h3>
+      </h2>
       <form onSubmit={handleSubmit} className="mb-8 flex gap-4">
         <div className="w-10 h-10 bg-slate-800 flex-shrink-0 overflow-hidden border border-slate-700 rounded-full">
           <img src={canComment ? myAvatar : DEFAULT_AVATAR} alt="" className="w-full h-full object-cover" />

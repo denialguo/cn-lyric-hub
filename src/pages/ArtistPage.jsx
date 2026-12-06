@@ -101,7 +101,7 @@ const ArtistPage = () => {
         {isConfirmedMissing({ loading, error: loadError, found: songs.length }) && <meta name="robots" content="noindex, follow" />}
       </Helmet>
       <Navbar />
-      <div className="max-w-6xl mx-auto p-6 md:p-12">
+      <div role="main" className="max-w-6xl mx-auto p-6 md:p-12">
 
         <button onClick={() => navigate('/')} className="flex items-center text-slate-400 hover:text-white mb-8 transition-colors">
           <ArrowLeft className="w-5 h-5 mr-2" /> Back to Library

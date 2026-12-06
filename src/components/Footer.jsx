@@ -21,7 +21,7 @@ const Footer = () => {
 
           <div className="flex flex-wrap gap-x-16 gap-y-8">
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Explore</h4>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Explore</h2>
               <ul className="space-y-2 text-sm">
                 <li><Link to="/" className="text-slate-500 hover:text-primary transition-colors">Home</Link></li>
                 <li><Link to="/stats" className="text-slate-500 hover:text-primary transition-colors">Stats</Link></li>
@@ -29,14 +29,14 @@ const Footer = () => {
               </ul>
             </div>
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Help</h4>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Help</h2>
               <ul className="space-y-2 text-sm">
                 <li><Link to="/faq" className="text-slate-500 hover:text-primary transition-colors">FAQ</Link></li>
                 <li><Link to="/faq" className="text-slate-500 hover:text-primary transition-colors">Takedown Requests</Link></li>
               </ul>
             </div>
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Legal</h4>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Legal</h2>
               <ul className="space-y-2 text-sm">
                 <li><Link to="/privacy" className="text-slate-500 hover:text-primary transition-colors">Privacy Policy</Link></li>
                 <li><Link to="/terms" className="text-slate-500 hover:text-primary transition-colors">Terms of Service</Link></li>
