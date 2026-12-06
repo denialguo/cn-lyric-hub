@@ -7,22 +7,13 @@ const PREFERENCES = {
   cantonese: [l => l === 'zh-hk' || l.startsWith('yue'), l => l === 'zh-mo'],
 };
 
-/** Best installed voice for the language, local voices first (they work offline and start faster). */
-export function pickVoice(voices, language) {
-  for (const matches of PREFERENCES[language] || []) {
-    const found = voices.filter(voice => matches(tag(voice)));
-    if (found.length) return found.find(voice => voice.localService) || found[0];
-  }
-  return null;
+/** Only local voices may receive lyric text. Match the selected language before ranking. */
+export function pickVoices(voices, language) {
+  const local = voices.filter(voice => voice.localService === true);
+  return (PREFERENCES[language] || []).flatMap(matches => local.filter(voice => matches(tag(voice))));
 }
 
-/** Every installed voice for the language, best first (several voices give listeners varied input). */
-export function pickVoices(voices, language) {
-  return (PREFERENCES[language] || []).flatMap(matches => {
-    const found = voices.filter(voice => matches(tag(voice)));
-    return [...found.filter(voice => voice.localService), ...found.filter(voice => !voice.localService)];
-  });
-}
+export const pickVoice = (voices, language) => pickVoices(voices, language)[0] ?? null;
 
 const synth = () => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null);
 
@@ -46,7 +37,7 @@ export const useSpeechVoice = language => useSpeechVoices(language)[0] || null;
 /** Speak text with a chosen voice at a learner-friendly rate; a new request replaces the current one. */
 export function speak(text, voice, { rate = 0.85 } = {}) {
   const speech = synth();
-  if (!speech || !voice || !String(text).trim()) return false;
+  if (!speech || voice?.localService !== true || !String(text).trim()) return false;
   speech.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.voice = voice;

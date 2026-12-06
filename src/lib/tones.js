@@ -13,6 +13,12 @@ export const withTone = (base, tone) => numberedToMarks(`${base}${tone}`);
 
 // 一 and 不 change tone with what follows; isolated, a voice says the citation tone, not the lyric's.
 const SANDHI = new Set(['一', '不']);
+export function safeIsolatedReading(char, syllable, readingsOf) {
+  if (!syllable || SANDHI.has(char)) return false;
+  const normalize = reading => reading.normalize('NFC').toLowerCase();
+  const found = new Set(readingsOf(char).map(normalize));
+  return found.size === 1 && found.has(normalize(syllable));
+}
 
 /**
  * Practice items from a song: distinct characters with a toned stored reading. `readingsOf(char)` lists a
@@ -28,9 +34,7 @@ export function toneItems(chinese, pinyin, readingsOf) {
     [...line].filter(char => /\p{Script=Han}/u.test(char)).forEach((char, position) => {
       const syllable = syllables[position];
       const tone = toneOf(syllable || '');
-      if (!tone || SANDHI.has(char) || items.has(char)) return;
-      const readings = new Set(readingsOf(char).map(reading => reading.normalize('NFC')));
-      if (readings.size !== 1 || !readings.has(syllable.normalize('NFC').toLowerCase())) return;
+      if (!tone || items.has(char) || !safeIsolatedReading(char, syllable, readingsOf)) return;
       items.set(char, { char, syllable: syllable.toLowerCase(), tone, base: baseSyllable(syllable) });
     });
   });

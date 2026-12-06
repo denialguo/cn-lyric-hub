@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
-import { isChinese, alignSyllables, generateCharacterPinyin } from '../utils/lyrics';
+import { isChinese, alignSyllables, generateLinePinyin } from '../utils/lyrics';
 import { repeatsOriginal } from '../lib/multilingual';
 
 const LyricLine = ({ 
@@ -39,7 +39,7 @@ const LyricLine = ({
   useEffect(() => {
     if (aligned || !showPinyin || !originalText || ![...originalText].some(isChinese)) return;
     let cancelled = false;
-    generateCharacterPinyin(originalText).then(syllables => {
+    generateLinePinyin(originalText).then(syllables => {
       if (!cancelled) setFallback({ text: originalText, syllables });
     }).catch(error => console.error('Could not load pinyin:', error));
     return () => { cancelled = true; };
@@ -50,7 +50,7 @@ const LyricLine = ({
 
     const chars = [...originalText];
     // null when the stored pinyin can't be matched 1:1 — we then regenerate per
-    // character, which is safe but loses word-context readings (音乐 -> yīn lè).
+    // Han run to preserve phrase-context readings.
     const syllables = aligned || (fallback?.text === originalText ? fallback.syllables : null);
 
     let syllableIndex = 0;

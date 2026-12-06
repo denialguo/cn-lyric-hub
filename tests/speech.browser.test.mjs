@@ -98,6 +98,8 @@ test('hear a line with an installed Chinese voice', { timeout: 120_000 }, async 
       await page.getByRole('button', { name: 'Copy line' }).waitFor();
       assert.equal(await page.getByRole('button', { name: /^Hear line/ }).count(), 0, 'A Cantonese voice never reads pinyin lines');
       await page.evaluate(() => window.__setVoices([{ name: 'TW', lang: 'zh-TW', localService: false }]));
+      assert.equal(await page.getByRole('button', { name: /^Hear line/ }).count(), 0, 'Remote voice is never used');
+      await page.evaluate(() => window.__setVoices([{ name: 'TW', lang: 'zh-TW', localService: true }]));
       await page.getByRole('button', { name: /^Hear line/ }).click();
       assert.deepEqual((await page.evaluate(() => window.__spoken)).filter(s => s !== 'cancel'), [{ text: '我喜欢音乐', lang: 'zh-TW', voice: 'TW', rate: 0.85 }]);
       assert.deepEqual(errors, []);

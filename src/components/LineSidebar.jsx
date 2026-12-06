@@ -13,7 +13,7 @@ import { nestComments, retainDeletedParents } from '../lib/commentThreads';
 import { isRealAccount, DEFAULT_AVATAR } from '../lib/identity';
 import { readJson, writeJson } from '../lib/storage';
 
-const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyinContent, pronunciationLabel = 'pinyin', defaultTranslation, onClose, onSelectTranslation, selectedTranslation }) => {
+const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyinContent, mandarinPinyin, pronunciationLabel = 'pinyin', defaultTranslation, onClose, onSelectTranslation, selectedTranslation }) => {
   const archiveOnly = lineIndex === -1;
   const originalLine = canonicalLines[lineIndex];
   const { user, ensureUser } = useAuth();
@@ -454,7 +454,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
       {/* CONTENT */}
       <div data-lyric-comment-scroll className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 space-y-6">
         {activeTab === 'words' && !archiveOnly ? (
-            <LineGlossary text={originalContent} pinyin={pinyinContent} />
+            <LineGlossary text={originalContent} pinyin={mandarinPinyin ?? (pronunciationLabel === 'pinyin' ? pinyinContent : undefined)} />
         ) : loading ? (
             <div className="flex justify-center py-10"><Loader2 className="animate-spin text-slate-500" /></div>
         ) : dataError ? (

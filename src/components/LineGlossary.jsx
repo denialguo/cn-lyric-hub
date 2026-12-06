@@ -47,7 +47,7 @@ export default function LineGlossary({ text, pinyin }) {
           );
         })}
       </ol>
-      <p className="text-xs text-slate-500">Words are split automatically and may not match the lyricist’s phrasing. Definitions: <a href="/licenses/cc-cedict.txt" className="underline hover:text-slate-300">CC-CEDICT</a> (CC BY-SA 4.0).</p>
+      <p className="text-xs text-slate-500">Automatic word splits with Mandarin dictionary readings. Definitions: <a href="/licenses/cc-cedict.txt" className="underline hover:text-slate-300">CC-CEDICT</a> (CC BY-SA 4.0).</p>
     </div>
   );
 }

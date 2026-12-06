@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { sify, tify } from 'chinese-conv';
+import { safeIsolatedReading } from '../lib/tones';
 import { pinyinGuide } from '../lib/pinyinGuide';
 import { useSpeechVoice, speak } from '../lib/speech';
 
@@ -9,7 +10,12 @@ export default function PinyinGuide({ chinese, pinyin, scriptMode }) {
   const [tips, setTips] = useState([]);
   useEffect(() => {
     let cancelled = false;
-    pinyinGuide(chinese, pinyin).then(next => { if (!cancelled) setTips(next); }).catch(() => {});
+    Promise.all([pinyinGuide(chinese, pinyin), import('pinyin-pro')]).then(([next, { polyphonic }]) => {
+      const readings = char => polyphonic(sify(char), { type: 'array', toneType: 'symbol' })[0] || [];
+      if (!cancelled) setTips(next.map(tip => ({ ...tip, examples: tip.examples.map(example => ({
+        ...example, canSpeak: safeIsolatedReading(example.char, example.syllable, readings),
+      })) })));
+    }).catch(() => {});
     return () => { cancelled = true; };
   }, [chinese, pinyin]);
   const voice = useSpeechVoice('mandarin');
@@ -23,7 +29,7 @@ export default function PinyinGuide({ chinese, pinyin, scriptMode }) {
           <li key={tip.id}>
             <p>{tip.tip}</p>
             <div role="group" className="mt-1 flex flex-wrap gap-2" aria-label="Examples from this song">
-              {tip.examples.map(({ char, syllable }) => voice
+              {tip.examples.map(({ char, syllable, canSpeak }) => voice && canSpeak
                 ? <button key={syllable} type="button" onClick={() => speak(char, voice, { rate: 0.75 })} aria-label={`Hear ${show(char)}, ${syllable}`}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-700 px-3 hover:text-primary">
                   <span lang="zh">{show(char)}</span> <span lang="zh-Latn-pinyin">{syllable}</span> <Volume2 size={14} aria-hidden="true" />

@@ -115,3 +115,14 @@ test('web-search-shaped queries drop intent words only when the full query misse
   assert.equal(withoutIntentWords('chinese lyrics'), 'chinese lyrics');
   assert.equal(withoutIntentWords('  '), '');
 });
+
+test('explicit result modifiers do not strip words from a real title', async () => {
+  const index = await buildIndex([
+    { slug: 'love', title_en: 'Love' },
+    { slug: 'love-song', title_en: 'Love Song' },
+    { slug: 'teacher', title_zh: '老师' },
+    { slug: 'english-teacher', title_zh: '英文老师' },
+  ]);
+  assert.equal(searchIndex(index, 'Love Song lyrics').songs[0].song.slug, 'love-song');
+  assert.equal(searchIndex(index, '英文老师 歌词').songs[0].song.slug, 'english-teacher');
+});

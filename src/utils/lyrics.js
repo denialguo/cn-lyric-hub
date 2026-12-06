@@ -1,3 +1,5 @@
+import { sify } from 'chinese-conv';
+
 // \p{Script=Han} covers every CJK block including Ext-B and beyond, which the
 // old hand-rolled BMP ranges missed. It excludes kana, hangul, bopomofo and
 // fullwidth punctuation, which is exactly what we want.
@@ -16,6 +18,12 @@ const ZHUYIN_SPAN = /([\u3100-\u312F\u31A0-\u31BF]+(?:一[\u3100-\u312F\u31A0-\u
 export const pronunciationParts = text => text.split(ZHUYIN_SPAN);
 
 export const isChinese = (char) => HAN_CHAR.test(char);
+export const pronouncedHan = text => pronunciationParts(text).flatMap((part, index) => index % 2 ? [] : [...part].filter(isChinese));
+
+function contextualHan(text) {
+  const simple = sify(text);
+  return [...simple].length === [...text].length && [...simple].every(isChinese) ? simple : text;
+}
 
 export async function generatePinyin(lyricsText) {
   if (!lyricsText) return '';
@@ -33,7 +41,7 @@ export async function generatePinyin(lyricsText) {
     return pronunciationParts(cleanLine).map((part, i) => {
       if (i % 2) return part;
       return part.split(/(\p{Script=Han}+)/gu).map(segment =>
-        HAN_CHAR.test(segment) ? pinyin(segment, { toneType: 'symbol' }) : segment).join('');
+        HAN_CHAR.test(segment) ? pinyin(contextualHan(segment), { toneType: 'symbol' }) : segment).join('');
     }).join('');
   }).join('\n');
 }
@@ -46,23 +54,41 @@ export async function generatePinyin(lyricsText) {
 export function alignSyllables(originalText, pinyinLine) {
   if (!originalText || !pinyinLine) return null;
 
-  const hanziCount = [...originalText].filter(isChinese).length;
+  const parts = pronunciationParts(originalText);
+  const hanziCount = pronouncedHan(originalText).length;
   if (!hanziCount) return null;
 
-  // generatePinyin copies non-Han segments through verbatim, so an English
-  // word in the lyric is still sitting in the pinyin line. Remove those before
-  // counting or "Baby bié kū" reads as 3 syllables against 2 characters.
+  // Remove literal Zhuyin spans and other copied non-Han text before tokenizing.
   let rest = pinyinLine;
-  for (const run of originalText.split(HAN_RUN)) {
-    const literal = run.trim();
-    if (literal) rest = rest.replace(literal, ' ');
+  for (const [i, part] of parts.entries()) {
+    const literals = i % 2 ? [part] : part.split(HAN_RUN);
+    for (const run of literals) {
+      const literal = run.trim();
+      if (literal) rest = rest.replace(literal, ' ');
+    }
   }
 
   const syllables = rest.split(SYLLABLE_SEP).filter(Boolean);
-  return syllables.length === hanziCount ? syllables : null;
+  if (syllables.length !== hanziCount) return null;
+  let position = 0;
+  return parts.flatMap((part, i) => [...part].filter(isChinese).map(() => i % 2 ? '' : syllables[position++]));
 }
 
-// Rendering fallback only; generation at ingest still uses whole Han runs.
+/** Rendering fallback keeps phrase context and the original code-point alignment. */
+export async function generateLinePinyin(text) {
+  const { pinyin } = await import('pinyin-pro');
+  return pronunciationParts(text).flatMap((part, i) => {
+    if (i % 2) return [...part].filter(isChinese).map(() => '');
+    return (part.match(/\p{Script=Han}+/gu) || []).flatMap(run => {
+      const chars = [...run];
+      const readings = pinyin(contextualHan(run), { type: 'array', toneType: 'symbol' });
+      if (readings.length !== chars.length) return chars.map(() => '');
+      return readings.map(reading => isChinese(reading) ? '' : reading);
+    });
+  });
+}
+
+// Isolated citation readings for tools that intentionally work with individual characters.
 export async function generateCharacterPinyin(text) {
   const { pinyin } = await import('pinyin-pro');
   return [...text].filter(isChinese).map(char => pinyin(char, { toneType: 'symbol' }));

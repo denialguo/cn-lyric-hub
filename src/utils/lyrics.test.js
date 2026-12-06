@@ -90,3 +90,10 @@ test('generatePinyin keeps Zhuyin solfège with Han 一 intact', async () => {
   assert.equal(await generatePinyin('一个人 ㄒ一 音乐'), 'yí gè rén ㄒ一 yīn yuè');
   assert.equal(await generatePinyin('音乐'), 'yīn yuè');
 });
+
+test('Mandarin fallback keeps polyphones in context and Zhuyin stays literal', async () => {
+  const { generateLinePinyin } = await import('./lyrics.js');
+  assert.deepEqual(await generateLinePinyin('銀行 Baby 音樂 ㄒ一ㄌㄚ'), ['yín', 'háng', 'yīn', 'yuè', '']);
+  assert.deepEqual(alignSyllables('音乐 ㄒ一ㄌㄚ', 'yīn yuè ㄒ一ㄌㄚ'), ['yīn', 'yuè', '']);
+  assert.equal(await generatePinyin('銀行'), 'yín háng');
+});

@@ -19,7 +19,7 @@ test('dense rare characters climb to Beyond HSK, harder characters ordered by fr
   const result = readingLevel('憔悴憔悴憔悴憔悴憔悴蹉跎蹉跎蹉跎蹉跎蹉跎');
   assert.equal(result.level, 8);
   assert.equal(levelLabel(result.level), 'Beyond HSK');
-  assert.deepEqual(result.harder, []);
+  assert.deepEqual(result.harder, ['憔', '悴', '蹉', '跎']);
 });
 
 test('non-Chinese and very short lyrics get no level; Latin and Zhuyin are ignored', () => {
@@ -52,4 +52,12 @@ test('harder characters take their in-context reading from the stored pinyin', a
 test('song-page links never point at a level the homepage cannot filter by', async () => {
   const { browseLevel, READING_LEVELS } = await import('./readingLevel.js');
   for (const level of [1, 2, 3, 4, 5, 6]) assert.ok(READING_LEVELS.includes(browseLevel(level)));
+});
+
+test('outside-list characters remain uncovered when the song exceeds the threshold', () => {
+  const result = readingLevel('我'.repeat(21) + '龘龘');
+  assert.equal(result.level, 8);
+  assert.equal(result.coverage, 21 / 23);
+  assert.deepEqual(result.harder, ['龘']);
+  assert.equal(readingLevel('ㄒ一ㄌㄚ'.repeat(25)), null);
 });

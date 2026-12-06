@@ -767,6 +767,7 @@ const SongPage = () => {
                 lineIndex={selectedLine}
                 originalContent={chineseLines[selectedLine]}
                 pinyinContent={pinyinLines[selectedLine]}
+                mandarinPinyin={song.lyrics_pinyin?.split('\n')[selectedLine]}
                 pronunciationLabel={pronunciation.label}
                 defaultTranslation={repeatsOriginal(canonicalLines[selectedLine], englishLines[selectedLine]) ? '' : englishLines[selectedLine] || ''} 
                 onClose={() => setSelectedLine(null)}

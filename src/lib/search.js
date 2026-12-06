@@ -134,6 +134,17 @@ const INTENT_WORDS = new Set(['lyrics', 'lyric', 'lirik', 'lagu', 'letra', 'letr
 /** Is this word only saying what the searcher wants ("lyrics", "pinyin"), not which song? */
 export const isIntentWord = word => INTENT_WORDS.has(normalize(word));
 const INTENT_HAN = /歌词|歌詞|拼音|中文|英文|翻译|翻譯|粤语|粵語|国语|國語/gu;
+// Try explicit result modifiers before broader cleanup: “Love Song lyrics” still names Love Song.
+const STRONG_MODIFIER = /(?:^|\s)(?:lyrics?|pinyin|lirik|paroles|translation|romanized|romanised|letra|가사)(?=$|\s)/giu;
+const HAN_MODIFIER = /^(?:歌词|歌詞|拼音)|(?:歌词|歌詞|拼音)$/gu;
+function withoutStrongModifiers(query) {
+  return query
+    .replace(/(\p{Script=Han})(?=[A-Za-z])|([A-Za-z])(?=\p{Script=Han})/gu, '$1$2 ')
+    .replace(/\bpin\s+yin\b/giu, 'pinyin')
+    .replace(STRONG_MODIFIER, ' ')
+    .trim().replace(HAN_MODIFIER, '').trim();
+}
+
 /** The query without intent words; the original if nothing else would remain. */
 export function withoutIntentWords(query) {
   const core = String(query ?? '')
@@ -160,13 +171,20 @@ export function searchIndex(index, query, { limit = 50, topic = '' } = {}) {
     .sort((a, b) => b.score - a.score || String(a.song.title_zh || a.song.title_en).localeCompare(String(b.song.title_zh || b.song.title_en)));
   // Searches arrive shaped like web searches ("hong kong lyrics pinyin", "lirik lagu …"). Only when the
   // whole query finds nothing, drop those intent words, so a title like "Love Song" still matches as typed.
-  const core = withoutIntentWords(q);
-  let hits = run(q, false);
+  const candidates = [...new Set([q, withoutStrongModifiers(q), withoutIntentWords(q)])].filter(text => normalize(text));
+  let hits = [], matchedQuery = q;
+  for (const candidate of candidates) {
+    hits = run(candidate, false);
+    if (hits.length) { matchedQuery = candidate; break; }
+  }
   let fuzzy = false;
-  if (!hits.length && core !== q) hits = run(core, false);
-  if (!hits.length) { hits = run(core, true); fuzzy = hits.length > 0; }
+  if (!hits.length && candidates.length) {
+    matchedQuery = candidates.at(-1);
+    hits = run(matchedQuery, true);
+    fuzzy = hits.length > 0;
+  }
 
-  const key = normalize(core);
+  const key = normalize(matchedQuery);
   const artists = key ? [...artistCounts].filter(([name]) => {
     const n = normalize(name);
     return n.includes(key) || (fuzzy && editDistance(n, key, toleranceFor(key.length)) <= toleranceFor(key.length));
