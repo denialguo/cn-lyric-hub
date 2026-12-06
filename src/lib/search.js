@@ -129,7 +129,10 @@ function scoreEntry(entry, query, fuzzy) {
 const INTENT_WORDS = new Set(['lyrics', 'lyric', 'lirik', 'lagu', 'letra', 'letras', 'paroles', 'songtext', 'pinyin',
   'romanized', 'romanised', 'romanization', 'romanisation', 'romaji', 'latin', 'english', 'translation', 'translated',
   'translate', 'traduction', 'terjemahan', 'meaning', 'arti', 'pronounce', 'pronunciation', 'easy', 'chinese', 'mandarin',
-  'cantonese', 'song', 'songs', 'mv', 'official', 'video', 'sub', 'with', 'and', 'dan', 'nya', 'in', 'by', 'feat', 'ft', '가사', 'เนื้อเพลง', 'คําอ่าน', 'คํา', 'อ่าน', 'ไทย'].map(normalize));
+  'cantonese', 'song', 'songs', 'mv', 'official', 'video', 'sub', 'with', 'and', 'dan', 'nya', 'in', 'by', 'feat', 'ft',
+  'full', 'of', 'testo', 'testi', 'traduzione', '가사', 'เนื้อเพลง', 'คําอ่าน', 'คํา', 'อ่าน', 'ไทย'].map(normalize));
+/** Is this word only saying what the searcher wants ("lyrics", "pinyin"), not which song? */
+export const isIntentWord = word => INTENT_WORDS.has(normalize(word));
 const INTENT_HAN = /歌词|歌詞|拼音|中文|英文|翻译|翻譯|粤语|粵語|国语|國語/gu;
 /** The query without intent words; the original if nothing else would remain. */
 export function withoutIntentWords(query) {

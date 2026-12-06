@@ -108,7 +108,7 @@ const HomePage = () => {
   const page = pagination.key === viewKey ? pagination.page : 0;
   const setPage = update => setPagination(previous => ({ key: viewKey, page: typeof update === 'function' ? update(previous.key === viewKey ? previous.page : 0) : update }));
   const [hasMore, setHasMore] = useState(false);
-  const [searchInfo, setSearchInfo] = useState({ artists: [], suggestion: null, fuzzy: false });
+  const [searchInfo, setSearchInfo] = useState({ artists: [], suggestion: null, fuzzy: false, meaning: false });
   const [lookIndex, setLookIndex] = useState(0);
   const [introPlaying, setIntroPlaying] = useState(true);
   const look = LOOKS[lookIndex];
@@ -171,7 +171,7 @@ const HomePage = () => {
       if (result.error) setLoadError(true);
       setSongs(result.songs);
       setHasMore(result.hasMore);
-      setSearchInfo(debouncedQuery ? { artists: result.artists || [], suggestion: result.suggestion || null, fuzzy: Boolean(result.fuzzy) } : { artists: [], suggestion: null, fuzzy: false });
+      setSearchInfo(debouncedQuery ? { artists: result.artists || [], suggestion: result.suggestion || null, fuzzy: Boolean(result.fuzzy), meaning: Boolean(result.meaning) } : { artists: [], suggestion: null, fuzzy: false, meaning: false });
       if (debouncedQuery && page === 0 && !result.error && result.songs.length === 0 && !result.artists?.length) saveMissing(debouncedQuery);
       setLoading(false);
       setLoadingMore(false);
@@ -313,9 +313,10 @@ const HomePage = () => {
           {!searchQuery.trim() && <p id="song-level-hint" className="mt-2 text-xs text-slate-500">Reading level: the HSK band covering 95% of a song’s characters.</p>}
         </search>
 
-        {!loading && debouncedQuery && songs.length > 0 && (searchInfo.artists.length > 0 || searchInfo.fuzzy) && (
+        {!loading && debouncedQuery && songs.length > 0 && (searchInfo.artists.length > 0 || searchInfo.fuzzy || searchInfo.meaning) && (
           <div className="mb-6 text-sm text-slate-400">
             {searchInfo.fuzzy && <p className="mb-2">Showing close matches for “{debouncedQuery}”.</p>}
+            {searchInfo.meaning && <p className="mb-2">No title matches “{debouncedQuery}” by name. These Chinese titles mean something close, word for word.</p>}
             {searchInfo.artists.length > 0 && <p className="flex flex-wrap items-center gap-2">Artists: {searchInfo.artists.map(artist => <Link key={artist.name} to={`/artist/${encodeURIComponent(artist.name)}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{artist.name}</Link>)}</p>}
           </div>
         )}

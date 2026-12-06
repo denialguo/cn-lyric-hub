@@ -195,6 +195,18 @@ function videoPoster(videoId) {
   );
 }
 
+/** { id: gloss stems } for every published song with a Chinese title. */
+async function titleMeanings(songs, load) {
+  const { titleMeaning } = await import('../src/lib/titleMeaning.js');
+  const out = {};
+  for (const song of songs) {
+    if (!song.slug || !/\p{Script=Han}/u.test(song.title_zh || '')) continue;
+    const meaning = await titleMeaning(song.title_zh, load);
+    if (meaning) out[song.id] = meaning;
+  }
+  return out;
+}
+
 function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
 
   const videoId = youtubeId(song.youtube_url);
@@ -508,8 +520,10 @@ async function main() {
   // Word glosses: the pruned CC-CEDICT split into shards (src/lib/dictionary.js).
   const { buildShards } = await import('../src/lib/dictionary.js');
   fs.mkdirSync(path.join(DIST, 'dict'), { recursive: true });
-  buildShards(fs.readFileSync(path.join(__dirname, '../data/cedict-lyrics.tsv'), 'utf8'))
-    .forEach((shard, id) => fs.writeFileSync(path.join(DIST, 'dict', `${id}.json`), JSON.stringify(shard)));
+  const shards = buildShards(fs.readFileSync(path.join(__dirname, '../data/cedict-lyrics.tsv'), 'utf8'));
+  shards.forEach((shard, id) => fs.writeFileSync(path.join(DIST, 'dict', `${id}.json`), JSON.stringify(shard)));
+  // English keywords for each Chinese title, so "red roses" finds 红玫瑰 (src/lib/titleMeaning.js).
+  fs.writeFileSync(path.join(DIST, 'title-meanings.json'), JSON.stringify(await titleMeanings(songs, async id => shards[id])));
   const manifest = buildManifest(Object.fromEntries(publishedPages));
   fs.writeFileSync(path.join(DIST, 'indexnow-manifest.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version, deployment: manifest.deployment, manifestId: manifest.id }));
@@ -517,7 +531,7 @@ async function main() {
   console.log(`✅ Prerendered ${done} songs + ${artistCount} artists + ${staticCount} static pages + ${pages.size} catalogue/home pages`);
 }
 
-module.exports = { songPage, artistPage, cataloguePages, APP_SHELL, publishedPages };
+module.exports = { songPage, artistPage, cataloguePages, titleMeanings, APP_SHELL, publishedPages };
 
 if (require.main === module) {
   if (!url || !key) {
