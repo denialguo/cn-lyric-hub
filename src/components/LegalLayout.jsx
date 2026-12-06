@@ -24,7 +24,7 @@ const LegalLayout = ({ title, description, canonicalPath, updated, intro, childr
     </Helmet>
     <Navbar />
 
-    <div className="max-w-3xl mx-auto px-6 py-16">
+    <div role="main" className="max-w-3xl mx-auto px-6 py-16">
       <Link to="/" className="inline-flex items-center text-slate-400 hover:text-white mb-8 transition-colors">
         <ArrowLeft className="w-4 h-4 mr-2" /> Back to Library
       </Link>

@@ -39,6 +39,7 @@ const { songHeading } = require('../src/lib/songHeading.js');
 const { coverSrc } = require('../src/lib/covers.js');
 const { artistPages } = require('../src/lib/artistPages.js');
 const { songBreadcrumbs } = require('../src/lib/seo.js');
+const { youtubeId, videoPosterFrame, videoPosterImage, videoPosterUrl } = require('../src/lib/youtube.js');
 const DIST = './dist';
 // SPA fallback target: vercel.json rewrites app routes without a static file here. cleanUrls
 // serves dist/app-shell.html as "/app-shell" (a rewrite to "*.html" 404s), and it must not be
@@ -174,8 +175,41 @@ function songHero(song) {
   );
 }
 
+// lucide-react's Play icon, as VideoEmbed renders it.
+const PLAY_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-play w-7 h-7 ml-1" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>';
+
+/**
+ * VideoEmbed's thumbnail in SongPage's grid slot. On songs with a video it is larger than the
+ * hero, so it is the LCP: injected by the bundle it waited ~4 s on a throttled phone. Painted
+ * from the HTML, React's identical box is not a later candidate. The browser test checks both
+ * boxes match; change one, change the other.
+ */
+function videoPoster(videoId) {
+  return (
+    `<div class="contents lg:block lg:order-2"><div class="contents lg:block lg:sticky lg:top-24 lg:space-y-6">` +
+    `<div class="order-1 overflow-hidden rounded-xl bg-slate-900/50" data-video-poster>` +
+    `<div class="${videoPosterFrame}">` +
+    `<img src="${esc(videoPosterUrl(videoId))}" alt="" width="480" height="360" decoding="async" fetchpriority="high" class="${videoPosterImage}">` +
+    `<span class="absolute inset-0 flex items-center justify-center"><span class="flex items-center justify-center w-16 h-16 rounded-full bg-black/70 text-white">${PLAY_ICON}</span></span>` +
+    `</div></div></div></div>`
+  );
+}
+
+/** { id: gloss stems } for every published song with a Chinese title. */
+async function titleMeanings(songs, load) {
+  const { titleMeaning } = await import('../src/lib/titleMeaning.js');
+  const out = {};
+  for (const song of songs) {
+    if (!song.slug || !/\p{Script=Han}/u.test(song.title_zh || '')) continue;
+    const meaning = await titleMeaning(song.title_zh, load);
+    if (meaning) out[song.id] = meaning;
+  }
+  return out;
+}
+
 function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
 
+  const videoId = youtubeId(song.youtube_url);
   const lines = [];
   const count = Math.max(chineseLines.length, pinyinLines.length, englishLines.length);
   for (let i = 0; i < count; i++) {
@@ -198,7 +232,10 @@ function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
     // Holds the hero where it sits under the app's 64px navbar, so it doesn't jump on mount.
     `<div class="border-b border-white/5" aria-hidden="true"><div class="h-16"></div></div>` +
     songHero(song) +
-    `<main class="max-w-5xl mx-auto px-6 py-12">` +
+    (videoId
+      // Same grid as SongPage so the poster lands where React draws it; lyrics sit in its column.
+      ? `<div class="max-w-5xl mx-auto px-4 sm:px-6 mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-10 relative"><main class="order-2 lg:order-1 lg:col-span-2 min-w-0 pb-12">`
+      : `<main class="max-w-5xl mx-auto px-6 py-12">`) +
     (song.year ? `<p class="text-sm text-slate-500 mb-6">Released ${esc(song.year)}</p>` : '') +
     `<div class="space-y-4">${lines.join('')}</div>` +
     // overflow-wrap: long source URLs in bios/credits otherwise force horizontal scroll on mobile.
@@ -206,7 +243,9 @@ function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
     (song.credits ? `<section class="mt-10"><h2 class="text-xl font-bold mb-4">Credits</h2><p class="text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">${esc(song.credits)}</p></section>` : '') +
     relatedSection(`More by ${primaryArtistName(song)}`, related.more) +
     relatedSection('Related songs', related.related) +
-    `</main></div>`
+    `</main>` +
+    (videoId ? `${videoPoster(videoId)}</div>` : '') +
+    `</div>`
   );
 }
 
@@ -474,6 +513,17 @@ async function main() {
   const { pages, catalogue } = await cataloguePages(template, songs);
   for (const [route, html] of pages) writePage(route, html);
   fs.writeFileSync(path.join(DIST, 'catalogue.json'), jsonLd(catalogue));
+  // [id, HSK band] for every published Chinese lyric: powers the homepage reading-level filter.
+  const { readingLevel } = await import('../src/lib/readingLevel.js');
+  const levels = songs.filter(song => song.slug).map(song => [song.id, readingLevel(song.lyrics_chinese)?.level]).filter(([, level]) => level);
+  fs.writeFileSync(path.join(DIST, 'song-levels.json'), JSON.stringify(levels));
+  // Word glosses: the pruned CC-CEDICT split into shards (src/lib/dictionary.js).
+  const { buildShards } = await import('../src/lib/dictionary.js');
+  fs.mkdirSync(path.join(DIST, 'dict'), { recursive: true });
+  const shards = buildShards(fs.readFileSync(path.join(__dirname, '../data/cedict-lyrics.tsv'), 'utf8'));
+  shards.forEach((shard, id) => fs.writeFileSync(path.join(DIST, 'dict', `${id}.json`), JSON.stringify(shard)));
+  // English keywords for each Chinese title, so "red roses" finds 红玫瑰 (src/lib/titleMeaning.js).
+  fs.writeFileSync(path.join(DIST, 'title-meanings.json'), JSON.stringify(await titleMeanings(songs, async id => shards[id])));
   const manifest = buildManifest(Object.fromEntries(publishedPages));
   fs.writeFileSync(path.join(DIST, 'indexnow-manifest.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(DIST, 'build-info.json'), JSON.stringify({ generatedAt: new Date().toISOString(), ...version, deployment: manifest.deployment, manifestId: manifest.id }));
@@ -481,7 +531,7 @@ async function main() {
   console.log(`✅ Prerendered ${done} songs + ${artistCount} artists + ${staticCount} static pages + ${pages.size} catalogue/home pages`);
 }
 
-module.exports = { songPage, artistPage, cataloguePages, APP_SHELL, publishedPages };
+module.exports = { songPage, artistPage, cataloguePages, titleMeanings, APP_SHELL, publishedPages };
 
 if (require.main === module) {
   if (!url || !key) {

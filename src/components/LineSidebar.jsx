@@ -6,7 +6,8 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { ThumbsUp, MessageSquare, Globe, X, Send, Loader2, Trash2, RotateCcw, Copy, Flag, Heart } from 'lucide-react';
+import { ThumbsUp, MessageSquare, Globe, X, Send, Loader2, Trash2, RotateCcw, Copy, Flag, Heart, BookA } from 'lucide-react';
+import LineGlossary from './LineGlossary';
 import ThreadedComments from './ThreadedComments';
 import { nestComments, retainDeletedParents } from '../lib/commentThreads';
 import { isRealAccount, DEFAULT_AVATAR } from '../lib/identity';
@@ -441,11 +442,20 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
         >
           <MessageSquare size={14} /> Discussion ({generalComments.length})
         </button>
+        {/\p{Script=Han}/u.test(originalContent || '') && <button
+          onClick={() => setActiveTab('words')}
+          aria-pressed={activeTab === 'words'}
+          className={`flex-1 py-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'words' ? 'text-primary bg-primary/5 border-b-2 border-primary' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          <BookA size={14} aria-hidden="true" /> Words
+        </button>}
       </div>}
 
       {/* CONTENT */}
       <div data-lyric-comment-scroll className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 space-y-6">
-        {loading ? (
+        {activeTab === 'words' && !archiveOnly ? (
+            <LineGlossary text={originalContent} pinyin={pinyinContent} />
+        ) : loading ? (
             <div className="flex justify-center py-10"><Loader2 className="animate-spin text-slate-500" /></div>
         ) : dataError ? (
             <div role="alert" className="text-sm text-slate-300"><p>Couldn’t load contributions.</p><button onClick={fetchData} className="min-h-11 text-primary">Try again</button></div>
@@ -608,7 +618,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
       </div>
 
       {/* FOOTER INPUT */}
-      {!archiveOnly && <div className="p-4 bg-slate-950 border-t border-slate-800">
+      {!archiveOnly && activeTab !== 'words' && <div className="p-4 bg-slate-950 border-t border-slate-800">
         {!isRealAccount(user) && <Link to="/login" className="block text-center min-h-11 py-2 text-primary text-sm">Sign in to contribute</Link>}
 
         {activeTab === 'translations' ? (

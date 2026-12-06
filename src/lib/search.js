@@ -124,6 +124,26 @@ function scoreEntry(entry, query, fuzzy) {
   return best;
 }
 
+// What people add to a song search to say what they want, in the languages Search Console shows.
+// ponytail: fixed list from real queries; extend from Search Console, not by guessing.
+const INTENT_WORDS = new Set(['lyrics', 'lyric', 'lirik', 'lagu', 'letra', 'letras', 'paroles', 'songtext', 'pinyin',
+  'romanized', 'romanised', 'romanization', 'romanisation', 'romaji', 'latin', 'english', 'translation', 'translated',
+  'translate', 'traduction', 'terjemahan', 'meaning', 'arti', 'pronounce', 'pronunciation', 'easy', 'chinese', 'mandarin',
+  'cantonese', 'song', 'songs', 'mv', 'official', 'video', 'sub', 'with', 'and', 'dan', 'nya', 'in', 'by', 'feat', 'ft',
+  'full', 'of', 'testo', 'testi', 'traduzione', '가사', 'เนื้อเพลง', 'คําอ่าน', 'คํา', 'อ่าน', 'ไทย'].map(normalize));
+/** Is this word only saying what the searcher wants ("lyrics", "pinyin"), not which song? */
+export const isIntentWord = word => INTENT_WORDS.has(normalize(word));
+const INTENT_HAN = /歌词|歌詞|拼音|中文|英文|翻译|翻譯|粤语|粵語|国语|國語/gu;
+/** The query without intent words; the original if nothing else would remain. */
+export function withoutIntentWords(query) {
+  const core = String(query ?? '')
+    .replace(INTENT_HAN, ' ')
+    .replace(/(\p{Script=Han})(?=[A-Za-z])|([A-Za-z])(?=\p{Script=Han})/gu, '$1$2 ') // "海阔天空lyrics"
+    .replace(/\bpin\s+yin\b/giu, 'pinyin')
+    .split(/\s+/).filter(word => word && !INTENT_WORDS.has(normalize(word))).join(' ');
+  return normalize(core) ? core : String(query ?? '').trim();
+}
+
 /**
  * @returns {{ songs: {song, score, matched}[], artists: {name, count}[], fuzzy: boolean }}
  * Exact/prefix/substring/pinyin matches come first; typo tolerance only kicks in when they find nothing.
@@ -134,15 +154,19 @@ export function searchIndex(index, query, { limit = 50, topic = '' } = {}) {
   const entries = topic ? index.entries.filter(entry => Array.isArray(entry.song.tags) && entry.song.tags.includes(topic)) : index.entries;
   const artistCounts = topic ? new Map() : index.artistCounts;
   if (topic) for (const entry of entries) for (const name of new Set(entry.artistNames)) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
-  const run = fuzzy => entries
-    .map(entry => ({ song: entry.song, ...scoreEntry(entry, q, fuzzy) }))
+  const run = (text, fuzzy) => entries
+    .map(entry => ({ song: entry.song, ...scoreEntry(entry, text, fuzzy) }))
     .filter(hit => hit.score > 0)
     .sort((a, b) => b.score - a.score || String(a.song.title_zh || a.song.title_en).localeCompare(String(b.song.title_zh || b.song.title_en)));
-  let hits = run(false);
+  // Searches arrive shaped like web searches ("hong kong lyrics pinyin", "lirik lagu …"). Only when the
+  // whole query finds nothing, drop those intent words, so a title like "Love Song" still matches as typed.
+  const core = withoutIntentWords(q);
+  let hits = run(q, false);
   let fuzzy = false;
-  if (!hits.length) { hits = run(true); fuzzy = hits.length > 0; }
+  if (!hits.length && core !== q) hits = run(core, false);
+  if (!hits.length) { hits = run(core, true); fuzzy = hits.length > 0; }
 
-  const key = normalize(q);
+  const key = normalize(core);
   const artists = key ? [...artistCounts].filter(([name]) => {
     const n = normalize(name);
     return n.includes(key) || (fuzzy && editDistance(n, key, toleranceFor(key.length)) <= toleranceFor(key.length));

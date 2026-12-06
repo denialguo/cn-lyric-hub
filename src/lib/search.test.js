@@ -91,3 +91,27 @@ test('topic-scoped search filters songs before fuzzy matching and scopes artist 
   assert.deepEqual(searchIndex(scoped, 'Artist', { topic: 'Love' }).artists.map(artist => [artist.name, artist.count]), [['Artist A', 1]]);
   assert.deepEqual(searchIndex(scoped, 'Nocturne', { topic: 'Missing' }).songs, []);
 });
+
+test('web-search-shaped queries drop intent words only when the full query misses', async () => {
+  const { withoutIntentWords } = await import('./search.js');
+  const more = await buildIndex([...songs,
+    { id: 5, slug: 'e', title_zh: '', title_en: 'Love Song', artist_en: 'Test', artist_zh: '' },
+    { id: 6, slug: 'f', title_zh: '', title_en: 'Hong Kong', artist_en: 'The Weeknd, Faye Wong', artist_zh: '' },
+  ], async text => PINYIN[text] || '');
+  const find = q => searchIndex(more, q).songs.map(h => h.song.id);
+  // Real Search Console queries for this site.
+  assert.deepEqual(find('hong kong the weeknd lyrics pinyin'), [6]);
+  assert.deepEqual(find('lirik lagu hongkong the weeknd'), [6]);
+  assert.deepEqual(find('hong kong by the weeknd lyrics'), [6]);
+  assert.equal(searchIndex(more, 'hong kong by the weeknd lyrics').fuzzy, false);
+  assert.deepEqual(find('เนื้อเพลง hong kong'), [6]);
+  assert.deepEqual(find('hong kong lyrics pin yin'), [6]);
+  assert.deepEqual(find('红豆lyrics pinyin'), [1], 'Han glued to Latin is split');
+  assert.deepEqual(find('紅豆 歌詞'), [1]);
+  assert.deepEqual(find('七里香歌词拼音'), [2]);
+  // A title made of an intent word still matches as typed, and ranks first.
+  assert.equal(find('love song')[0], 5);
+  // Nothing but intent words: keep the query rather than searching for nothing.
+  assert.equal(withoutIntentWords('chinese lyrics'), 'chinese lyrics');
+  assert.equal(withoutIntentWords('  '), '');
+});

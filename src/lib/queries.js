@@ -393,6 +393,39 @@ export async function publishNoteComments(rows) {
 }
 
 /** Card rows for specific song ids, in the order given. Missing/deleted songs are simply absent. */
+let levelsPromise;
+/** Build-time [songId, HSK band] pairs (scripts/prerender.cjs). One fetch per session; a failure can retry. */
+function songLevels() {
+  levelsPromise ||= fetch('/song-levels.json').then(response => {
+    if (!response.ok) throw new Error(`song-levels.json ${response.status}`);
+    return response.json();
+  }).catch(error => { levelsPromise = null; throw error; });
+  return levelsPromise;
+}
+
+/** Songs whose reading level is at most maxLevel, easiest first, optionally within a topic. */
+export async function songsByLevel(maxLevel, { topic = '', page = 0, pageSize = 36 } = {}) {
+  let levels;
+  try { levels = new Map(await songLevels()); } catch (error) {
+    console.error('songsByLevel failed:', error.message);
+    return { songs: [], hasMore: false, error };
+  }
+  const easiestFirst = (a, b) => levels.get(a) - levels.get(b) || a - b;
+  const limit = (page + 1) * pageSize;
+  if (topic) {
+    // Topics are small (≤ a few hundred songs), so fetch the whole topic and filter here.
+    const result = await songsForTopic(topic, { pageSize: PAGE_CAP });
+    if (result.error) return result;
+    const songs = result.songs.filter(song => levels.get(song.id) <= maxLevel)
+      .sort((a, b) => easiestFirst(a.id, b.id));
+    return { songs: songs.slice(0, limit), hasMore: songs.length > limit };
+  }
+  const ids = [...levels.keys()].filter(id => levels.get(id) <= maxLevel).sort(easiestFirst);
+  const songs = await songsByIds(ids.slice(0, limit));
+  if (!songs.length && ids.length) return { songs: [], hasMore: false, error: new Error('songsByIds failed') };
+  return { songs, hasMore: ids.length > limit };
+}
+
 export async function songsByIds(ids) {
   if (!ids.length) return [];
   const rows = [];

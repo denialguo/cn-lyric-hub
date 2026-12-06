@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Play } from 'lucide-react';
+import { videoPosterFrame, videoPosterImage, videoPosterUrl } from '../lib/youtube';
 import ListeningPlayer from './ListeningPlayer';
 
 /**
@@ -15,9 +16,9 @@ export default function VideoEmbed({ videoId, title }) {
   }
   return (
     <button type="button" onClick={() => setPlaying(videoId)} aria-label={`Play ${title}`}
-      className="group relative aspect-video min-h-[200px] w-full overflow-hidden rounded-xl border border-slate-800 bg-black focus-visible:outline-2 focus-visible:outline-primary">
-      <img src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`} alt="" width="480" height="360" decoding="async"
-        className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+      className={`${videoPosterFrame} focus-visible:outline-2 focus-visible:outline-primary`}>
+      <img src={videoPosterUrl(videoId)} alt="" width="480" height="360" decoding="async"
+        className={`${videoPosterImage} group-hover:opacity-100 transition-opacity`} />
       <span className="absolute inset-0 flex items-center justify-center">
         <span className="flex items-center justify-center w-16 h-16 rounded-full bg-black/70 text-white group-hover:bg-red-600 transition-colors">
           <Play className="w-7 h-7 ml-1" fill="currentColor" aria-hidden="true" />

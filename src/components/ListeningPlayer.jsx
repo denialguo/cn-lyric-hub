@@ -14,7 +14,7 @@ export default function ListeningPlayer({ videoId, title, onRetry }) {
   const [playingOnce, setPlayingOnce] = useState(false);
   const id = useId();
   const { start, end, error } = practiceRange(a, b, clock.duration);
-  const { ready, playing, ended, time, pause, seek, toggle } = clock;
+  const { ready, playing, ended, time, pause, play, seek } = clock;
   const usable = ready && !clock.error;
   useEffect(() => {
     const iframe = clock.containerRef.current?.querySelector('iframe');
@@ -24,12 +24,12 @@ export default function ListeningPlayer({ videoId, title, onRetry }) {
     if ((!repeating && !playingOnce) || !usable || error || (!playing && !ended) || time < end) return;
     if (repeating) {
       seek(start);
-      if (ended) toggle();
+      if (ended) play();
     } else {
       if (playing) pause();
       setPlayingOnce(false);
     }
-  }, [repeating, playingOnce, usable, error, playing, ended, time, start, end, pause, seek, toggle]);
+  }, [repeating, playingOnce, usable, error, playing, ended, time, start, end, pause, play, seek]);
 
   const stopPractice = () => { setRepeating(false); setPlayingOnce(false); };
   const change = (setter, value) => { stopPractice(); setter(value); };
@@ -44,7 +44,7 @@ export default function ListeningPlayer({ videoId, title, onRetry }) {
       {!ready && <p role="status" className="px-3 py-2 text-xs text-slate-400">Loading video…</p>}
       <details className="px-3 text-sm text-slate-300" onToggle={event => { if (!event.currentTarget.open) stopPractice(); }}>
         <summary className="min-h-11 cursor-pointer content-center text-slate-300 hover:text-primary">Repeat a section</summary>
-        <form aria-label="Listening practice" onSubmit={event => { event.preventDefault(); if (!usable || error) return; setPlayingOnce(!repeating); seek(start); if (!playing) toggle(); }} className="space-y-3 pb-3">
+        <form aria-label="Listening practice" onSubmit={event => { event.preventDefault(); if (!usable || error) return; setPlayingOnce(!repeating); seek(start); play(); }} className="space-y-3 pb-3">
           <p id={`${id}-help`} className="text-xs text-slate-400">Mark A and B while listening, or enter M:SS. Lyrics stay in place.</p>
           <fieldset disabled={!usable} aria-describedby={`${id}-help ${id}-range`}>
             <legend className="sr-only">Section boundaries</legend>

@@ -20,7 +20,8 @@ import { Helmet } from 'react-helmet-async';
 import { AnimatePresence } from 'motion/react';
 import * as M from 'motion/react-m';
 import { tify, sify } from 'chinese-conv';
-import { listSongs, randomSongSlug, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds, songsForTopic } from '../lib/queries';
+import { listSongs, randomSongSlug, trendingSongs, recentlyActiveSongs, classicSongs, translatedSongs, likedSongIds, translatedSongIds, songsForTopic, songsByLevel } from '../lib/queries';
+import { levelLabel, READING_LEVELS } from '../lib/readingLevelLabels';
 import { readString, writeString } from '../lib/storage';
 import { SITE_NAME, HOME_TITLE, HOME_DESCRIPTION, websiteJsonLd } from '../lib/pageMeta';
 
@@ -77,7 +78,17 @@ const HomePage = () => {
   const topic = searchParams.get('topic') || '';
   const [topicDraft, setTopicDraft] = useState(topic);
   useEffect(() => { setTopicDraft(topic); }, [topic]);
-  const setTopic = value => setSearchParams(prev => { const next = new URLSearchParams(prev); if (value) next.set('topic', value); else next.delete('topic'); next.set('tab', 'all'); return next; });
+  const level = READING_LEVELS.includes(Number(searchParams.get('level'))) ? Number(searchParams.get('level')) : 0;
+  const [levelDraft, setLevelDraft] = useState(level ? String(level) : '');
+  useEffect(() => { setLevelDraft(level ? String(level) : ''); }, [level]);
+  const setFilters = (topicValue, levelValue) => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (topicValue) next.set('topic', topicValue); else next.delete('topic');
+    if (levelValue) next.set('level', levelValue); else next.delete('level');
+    next.set('tab', 'all');
+    return next;
+  });
+  const setTopic = value => setFilters(value, level ? String(level) : '');
   const setSearchQuery = (query) => setSearchParams(prev => {
     const next = new URLSearchParams(prev);
     if (query) next.set('q', query); else next.delete('q');
@@ -92,12 +103,12 @@ const HomePage = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [userLikedIds, setUserLikedIds] = useState(new Set());
-  const viewKey = JSON.stringify([activeTab, debouncedQuery, topic]);
+  const viewKey = JSON.stringify([activeTab, debouncedQuery, topic, level]);
   const [pagination, setPagination] = useState({ key: viewKey, page: 0 });
   const page = pagination.key === viewKey ? pagination.page : 0;
   const setPage = update => setPagination(previous => ({ key: viewKey, page: typeof update === 'function' ? update(previous.key === viewKey ? previous.page : 0) : update }));
   const [hasMore, setHasMore] = useState(false);
-  const [searchInfo, setSearchInfo] = useState({ artists: [], suggestion: null, fuzzy: false });
+  const [searchInfo, setSearchInfo] = useState({ artists: [], suggestion: null, fuzzy: false, meaning: false });
   const [lookIndex, setLookIndex] = useState(0);
   const [introPlaying, setIntroPlaying] = useState(true);
   const look = LOOKS[lookIndex];
@@ -150,6 +161,7 @@ const HomePage = () => {
 
       const result = debouncedQuery
         ? await searchCatalogue(debouncedQuery, { page, pageSize: PAGE_SIZE, topic })
+        : level ? await songsByLevel(level, { topic, page, pageSize: PAGE_SIZE })
         : topic ? await songsForTopic(topic, { page, pageSize: PAGE_SIZE })
         : await (TAB_QUERY[activeTab] || listSongs)({ page, pageSize: PAGE_SIZE });
 
@@ -159,7 +171,7 @@ const HomePage = () => {
       if (result.error) setLoadError(true);
       setSongs(result.songs);
       setHasMore(result.hasMore);
-      setSearchInfo(debouncedQuery ? { artists: result.artists || [], suggestion: result.suggestion || null, fuzzy: Boolean(result.fuzzy) } : { artists: [], suggestion: null, fuzzy: false });
+      setSearchInfo(debouncedQuery ? { artists: result.artists || [], suggestion: result.suggestion || null, fuzzy: Boolean(result.fuzzy), meaning: Boolean(result.meaning) } : { artists: [], suggestion: null, fuzzy: false, meaning: false });
       if (debouncedQuery && page === 0 && !result.error && result.songs.length === 0 && !result.artists?.length) saveMissing(debouncedQuery);
       setLoading(false);
       setLoadingMore(false);
@@ -167,7 +179,7 @@ const HomePage = () => {
 
     run();
     return () => { cancelled = true; };
-  }, [debouncedQuery, activeTab, topic, page, reloadKey]);
+  }, [debouncedQuery, activeTab, topic, level, page, reloadKey]);
 
   // Which of these the viewer has liked. Scoped to one user, never the whole table.
   useEffect(() => {
@@ -248,18 +260,18 @@ const HomePage = () => {
           </figure>
         </section>
 
-        {!searchQuery.trim() && !topic && <RecentlyViewed />}
-        {!searchQuery.trim() && !topic && <TrendingSection />}
+        {!searchQuery.trim() && !topic && !level && <RecentlyViewed />}
+        {!searchQuery.trim() && !topic && !level && <TrendingSection />}
 
         <section aria-labelledby="library-heading">
           <div className="home-library-header">
             <h2 id="library-heading" className="text-xl sm:text-2xl font-semibold text-white tracking-tight min-w-0 break-words">
-              {searchQuery.trim() ? `Search results for “${searchQuery.trim()}”${topic ? ` in ${topic}` : ''}` : topic ? `${topic} songs` :
+              {searchQuery.trim() ? `Search results for “${searchQuery.trim()}”${topic ? ` in ${topic}` : ''}` : level ? `${topic ? `${topic} songs` : 'Songs'} up to ${levelLabel(level)}, easiest first` : topic ? `${topic} songs` :
                activeTab === 'all' ? 'All Songs' :
                activeTab === 'trending' ? 'Popular Songs' :
                activeTab === 'new' ? 'Recently Active' : activeTab === 'translated' ? 'With English Translation' : 'Timeless Classics'}
             </h2>
-            {!searchQuery.trim() && !topic && <div className="home-categories" role="group" aria-label="Browse songs">
+            {!searchQuery.trim() && !topic && !level && <div className="home-categories" role="group" aria-label="Browse songs">
               {[
                 { id: 'all', label: 'All Songs', icon: Music },
                 { id: 'trending', label: 'Popular', icon: Flame },
@@ -277,7 +289,7 @@ const HomePage = () => {
           </div>
 
         <search aria-label="Browse by topic" className="mb-6">
-          <form action="/" method="get" key={topic} onSubmit={event => { event.preventDefault(); setTopic(String(new FormData(event.currentTarget).get('topic') || '')); }} className="flex flex-wrap items-end gap-3">
+          <form action="/" method="get" key={`${topic}:${level}`} onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); setFilters(String(data.get('topic') || ''), searchQuery.trim() ? (level ? String(level) : '') : String(data.get('level') || '')); }} className="flex flex-wrap items-end gap-3">
             <div className="w-full min-w-0 sm:w-auto">
               <label htmlFor="song-topic" className="mb-1 block text-xs text-slate-400">Topic or style</label>
               <select id="song-topic" name="topic" value={topicDraft} onChange={event => setTopicDraft(event.target.value)} className="min-h-11 w-full max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-base text-slate-200 sm:w-64">
@@ -286,15 +298,25 @@ const HomePage = () => {
                 {catalogue?.topics?.map(item => <option key={item.name} value={item.name}>{item.name} ({item.count})</option>)}
               </select>
             </div>
+            {!searchQuery.trim() && <div className="w-full min-w-0 sm:w-auto">
+              <label htmlFor="song-level" className="mb-1 block text-xs text-slate-400">Reading level</label>
+              <select id="song-level" name="level" value={levelDraft} onChange={event => setLevelDraft(event.target.value)} aria-describedby="song-level-hint" className="min-h-11 w-full max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-base text-slate-200 sm:w-48">
+                <option value="">Any level</option>
+                {READING_LEVELS.map(n => <option key={n} value={n}>Up to {levelLabel(n)}</option>)}
+              </select>
+            </div>}
             {searchQuery && <input type="hidden" name="q" value={searchQuery} />}
             <button type="submit" className="min-h-11 rounded-lg border border-slate-700 px-4 text-sm text-slate-300 hover:text-primary">Explore</button>
             {topic && <button type="button" onClick={() => setTopic('')} className="min-h-11 px-2 text-sm text-slate-400 hover:text-primary">Clear topic</button>}
+            {level > 0 && !searchQuery.trim() && <button type="button" onClick={() => setFilters(topic, '')} className="min-h-11 px-2 text-sm text-slate-400 hover:text-primary">Clear level</button>}
           </form>
+          {!searchQuery.trim() && <p id="song-level-hint" className="mt-2 text-xs text-slate-500">Reading level: the HSK band covering 95% of a song’s characters.</p>}
         </search>
 
-        {!loading && debouncedQuery && songs.length > 0 && (searchInfo.artists.length > 0 || searchInfo.fuzzy) && (
+        {!loading && debouncedQuery && songs.length > 0 && (searchInfo.artists.length > 0 || searchInfo.fuzzy || searchInfo.meaning) && (
           <div className="mb-6 text-sm text-slate-400">
             {searchInfo.fuzzy && <p className="mb-2">Showing close matches for “{debouncedQuery}”.</p>}
+            {searchInfo.meaning && <p className="mb-2">No title matches “{debouncedQuery}” by name. These Chinese titles mean something close, word for word.</p>}
             {searchInfo.artists.length > 0 && <p className="flex flex-wrap items-center gap-2">Artists: {searchInfo.artists.map(artist => <Link key={artist.name} to={`/artist/${encodeURIComponent(artist.name)}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{artist.name}</Link>)}</p>}
           </div>
         )}
@@ -324,7 +346,7 @@ const HomePage = () => {
           </div>
         ) : songs.length === 0 ? (
           <div className="text-center py-20 bg-slate-900/50 rounded-2xl border border-white/5 border-dashed">
-            <p className="text-slate-400 mb-4">{topic ? `No songs tagged “${topic}”.` : 'Nothing here yet.'}</p>
+            <p className="text-slate-400 mb-4">{level ? `No ${topic ? `“${topic}” ` : ''}songs up to ${levelLabel(level)} yet.` : topic ? `No songs tagged “${topic}”.` : 'Nothing here yet.'}</p>
             <button onClick={() => {setSearchQuery(''); setActiveTab('all')}} className="text-primary hover:underline">Browse all songs</button>
           </div>
         ) : (

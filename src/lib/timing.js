@@ -55,8 +55,8 @@ export function parseCues(text, lineCount) {
 }
 
 export const formatTime = seconds => {
-  const total = Math.max(0, seconds);
-  return `${Math.floor(total / 60)}:${(total % 60).toFixed(1).padStart(4, '0')}`;
+  const tenths = Math.round(Math.max(0, seconds) * 10);
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, '0')}`;
 };
 
 // ---------------------------------------------------------------------------

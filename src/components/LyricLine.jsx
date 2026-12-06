@@ -17,6 +17,7 @@ const LyricLine = ({
   popup = true,
   showPinyin: pinyinVisible = true,
   showEnglish = true,
+  pinyinFor,
 }) => {
 
   // 7 steps (0-6): each row scales independently
@@ -63,7 +64,7 @@ const LyricLine = ({
         return (
           <ruby key={i}>
             {char}
-            {showPinyin && py && (
+            {showPinyin && py && (!pinyinFor || pinyinFor(char)) && (
               <>
                 {/* rp is the fallback for engines without ruby support: 浪(làng) */}
                 <rp>(</rp>
@@ -81,7 +82,7 @@ const LyricLine = ({
       }
       return <span key={i} className="inline">{char}</span>;
     });
-  }, [originalText, aligned, fallback, rtClass, showPinyin, pinyinColor]);
+  }, [originalText, aligned, fallback, rtClass, showPinyin, pinyinColor, pinyinFor]);
 
   // A line originally sung in English is stored in both columns; show it once.
   const showTranslation = showEnglish && Boolean(translatedText) && !repeatsOriginal(originalText, translatedText);

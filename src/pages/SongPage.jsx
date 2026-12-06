@@ -1,6 +1,6 @@
 import site from '../lib/site.json';
 import { selectedLineTranslation, matchesLine } from '../lib/lineAnchors';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { Music, Info, Type, Plus, Minus, RotateCcw, ArrowUp, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
@@ -34,11 +34,15 @@ import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
 import { repeatsOriginal } from '../lib/multilingual';
 import useSongPronunciation from '../hooks/useSongPronunciation';
-import { readingHints } from '../lib/readingHints';
+import { readingHints, pinyinAboveLevel } from '../lib/readingHints';
 import { isChinese } from '../utils/lyrics';
 import { songHeading } from '../lib/songHeading';
 import { coverSrc } from '../lib/covers';
 import { hasArtistPage } from '../lib/related';
+import TonePractice from '../components/TonePractice';
+import PinyinGuide from '../components/PinyinGuide';
+// Below the fold and carries the HSK table, so it loads after the lyrics.
+const ReadingLevel = React.lazy(() => import('../components/ReadingLevel'));
 
 // Color swatches for the picker
 const colorSwatches = [
@@ -132,6 +136,12 @@ const SongPage = () => {
   const [revealedLines, setRevealedLines] = useState(new Set());
   useEffect(() => { writeJson('reading-hints', hints); setRevealedLines(new Set()); }, [hints]);
   useEffect(() => { setRevealedLines(new Set()); }, [slug]);
+  // The HSK table is only fetched once someone limits pinyin by level; until then every character keeps it.
+  const [charLevel, setCharLevel] = useState(null);
+  useEffect(() => {
+    if (hints.pinyinAbove && !charLevel) import('../lib/readingLevel').then(module => setCharLevel(() => module.charLevel)).catch(() => {});
+  }, [hints.pinyinAbove, charLevel]);
+  const pinyinFor = useMemo(() => hints.pinyinAbove && charLevel ? pinyinAboveLevel(hints.pinyinAbove, charLevel) : undefined, [hints.pinyinAbove, charLevel]);
   const [showSettings, setShowSettings] = useState(false);
   // One-time pointer to the appearance panel; most visitors never find it on their own.
   const [appearanceSeen, setAppearanceSeen] = useState(() => readString('appearance-seen', '') === '1');
@@ -399,6 +409,7 @@ const SongPage = () => {
       <Navbar />
 
       {/* HERO SECTION */}
+      <main>
       <div className="relative overflow-hidden" data-song-hero>
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 to-slate-950 hero-gradient z-10 pointer-events-none" />
         {song.cover_url && !coverFailed ? (
@@ -448,9 +459,9 @@ const SongPage = () => {
            
            {/* Controls Header */}
            <div className="flex flex-wrap justify-between items-center gap-2 mb-4 relative z-50">
-             <h3 className="text-xl font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+             <h2 className="text-xl font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
               <Music className="w-5 h-5" /> Lyrics
-             </h3>
+             </h2>
              <div className="flex flex-wrap gap-2 items-center">
                  
                  {/* SETTINGS DROPDOWN */}
@@ -569,6 +580,7 @@ const SongPage = () => {
                  <SongPrint pronunciationLabel={pronunciation.label} slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
                  <SelectionLookup pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={(term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || ''))} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
+                 {pronunciation.mode !== 'jyutping' && <TonePractice chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>
                  )}
@@ -587,13 +599,25 @@ const SongPage = () => {
              {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
              {pronunciation.error && <p role="alert" className="text-sm text-rose-300">Couldn’t load Jyutping. Choose Mandarin pinyin to keep reading with pronunciation.</p>}
              {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="max-w-prose text-xs text-slate-400">Jyutping uses tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
+             {pronunciation.mode === 'pinyin' && <PinyinGuide chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
            </div>
            <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
              <legend className="sr-only">Reading hints</legend>
-             <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
-               <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
-               Show {pronunciation.label}
-             </label>
+             <span className="inline-flex flex-wrap items-center gap-x-2">
+               <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
+                 <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
+                 Show {pronunciation.label}
+               </label>
+               {hints.pinyin && (
+                 <label className="inline-flex min-h-11 items-center gap-2">
+                   for
+                   <select value={hints.pinyinAbove} onChange={event => setHints(previous => ({ ...previous, pinyinAbove: Number(event.target.value) }))} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                     <option value={0}>all characters</option>
+                     {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>HSK {level + 1}+ characters</option>)}
+                   </select>
+                 </label>
+               )}
+             </span>
              {englishLines.some((line, i) => line.trim() && !repeatsOriginal(canonicalLines[i], line)) && (
                <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
                  <input type="checkbox" checked={hints.english} onChange={event => setHints(previous => ({ ...previous, english: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
@@ -601,7 +625,7 @@ const SongPage = () => {
                </label>
              )}
            </fieldset>
-           {(!hints.pinyin || !hints.english) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
+           {(!hints.pinyin || !hints.english || hints.pinyinAbove > 0) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
            <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}
            <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
@@ -626,10 +650,11 @@ const SongPage = () => {
                     fontSettings={fontSettings}
                     showPinyin={(hints.pinyin || revealedLines.has(index)) && !pronunciation.loading && !pronunciation.error}
                     showEnglish={hints.english || revealedLines.has(index)}
+                    pinyinFor={revealedLines.has(index) ? undefined : pinyinFor}
                     lyricColors={lyricColors}
                     onClick={handleLineClick}
                   />
-                  {((!hints.pinyin && [...line].some(isChinese)) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
+                  {(((!hints.pinyin || pinyinFor) && [...line].some(char => isChinese(char) && !(hints.pinyin && pinyinFor(char)))) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
                     <button type="button" aria-label={`${revealedLines.has(index) ? 'Hide' : 'Reveal'} hints for line ${index + 1}`} aria-expanded={revealedLines.has(index)}
                       onClick={() => setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; })}
                       className="ml-4 min-h-11 px-2 text-xs text-slate-400 hover:text-primary">
@@ -649,7 +674,7 @@ const SongPage = () => {
            {/* Bio */}
            {song.bio && (
              <div className="mt-16 pt-10 border-t border-slate-800/50">
-               <h3 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> About This Song</h3>
+               <h2 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> About This Song</h2>
                <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{song.bio}</div>
              </div>
            )}
@@ -657,7 +682,7 @@ const SongPage = () => {
            {/* Credits */}
            {song.credits && (
              <div className="mt-10 pt-10 border-t border-slate-800/50">
-               <h3 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> Credits</h3>
+               <h2 className="text-xl font-bold text-slate-400 flex items-center gap-2 mb-6"><Info className="w-5 h-5" /> Credits</h2>
                <div className="bg-slate-900/40 p-6 rounded-2xl border border-slate-800 text-slate-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{song.credits}</div>
              </div>
            )}
@@ -674,7 +699,7 @@ const SongPage = () => {
               <VideoEmbed videoId={videoId} title={`${displayTitle} music video`} />
             </div>}
              <div className="order-3 bg-slate-900/50 p-6 rounded-2xl border border-slate-800">
-                <h4 className="font-bold text-white mb-4">Song Details</h4>
+                <h2 className="font-bold text-white mb-4">Song Details</h2>
                 <div className="space-y-3 text-sm">
                    <div className="flex justify-between text-slate-400">
                      <span>Added</span>
@@ -711,6 +736,7 @@ const SongPage = () => {
                      <span>Lines</span>
                      <span className="text-slate-300">{chineseLines.filter(l => l.trim()).length}</span>
                    </div>
+                   <React.Suspense fallback={null}><ReadingLevel song={song} scriptMode={scriptMode} /></React.Suspense>
                    {englishLines.some((l, i) => l.trim() && !repeatsOriginal(canonicalLines[i], l)) && (
                      <div className="flex justify-between text-slate-400">
                        <span>Translation</span>
@@ -750,6 +776,7 @@ const SongPage = () => {
         </AnimatePresence>
       </div>
       <RelatedSongs song={song} />
+      </main>
       {showTop && <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         className="fixed bottom-4 right-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-900/90 text-slate-300 shadow-lg hover:text-white"><ArrowUp size={18} aria-hidden="true" /></button>}
       {notebookEntry && <NotebookEditor entry={notebookEntry} onClose={() => setNotebookEntry(null)} />}

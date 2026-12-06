@@ -85,5 +85,6 @@ export function useYouTubeClock(videoId, { autoplay = false } = {}) {
     if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo();
   }, []);
   const pause = useCallback(() => playerRef.current?.pauseVideo?.(), []);
-  return { ...state, containerRef, pause, seek, toggle };
+  const play = useCallback(() => playerRef.current?.playVideo?.(), []);
+  return { ...state, containerRef, pause, play, seek, toggle };
 }

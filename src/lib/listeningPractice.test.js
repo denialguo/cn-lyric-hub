@@ -13,3 +13,9 @@ test('ranges reject reversed, tiny or out-of-recording loops and allow a video-e
   assert.equal(practiceRange('0', '1', 0).error, '', 'Duration is zero until metadata loads');
   assert.ok(practiceRange('0', '100', 90).error, 'A newly available duration can invalidate an entered range');
 });
+
+test('the player timestamp rounds over a minute boundary to a valid loop marker', async () => {
+  const { formatTime } = await import('./timing.js');
+  assert.equal(formatTime(59.96), '1:00.0');
+  assert.equal(practiceTime(formatTime(59.96)), 60);
+});
