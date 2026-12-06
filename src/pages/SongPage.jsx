@@ -1,6 +1,6 @@
 import site from '../lib/site.json';
 import { selectedLineTranslation, matchesLine } from '../lib/lineAnchors';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { Music, Info, Type, Plus, Minus, RotateCcw, ArrowUp, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
@@ -34,7 +34,7 @@ import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
 import { repeatsOriginal } from '../lib/multilingual';
 import useSongPronunciation from '../hooks/useSongPronunciation';
-import { readingHints } from '../lib/readingHints';
+import { readingHints, pinyinAboveLevel } from '../lib/readingHints';
 import { isChinese } from '../utils/lyrics';
 import { songHeading } from '../lib/songHeading';
 import { coverSrc } from '../lib/covers';
@@ -135,6 +135,12 @@ const SongPage = () => {
   const [revealedLines, setRevealedLines] = useState(new Set());
   useEffect(() => { writeJson('reading-hints', hints); setRevealedLines(new Set()); }, [hints]);
   useEffect(() => { setRevealedLines(new Set()); }, [slug]);
+  // The HSK table is only fetched once someone limits pinyin by level; until then every character keeps it.
+  const [charLevel, setCharLevel] = useState(null);
+  useEffect(() => {
+    if (hints.pinyinAbove && !charLevel) import('../lib/readingLevel').then(module => setCharLevel(() => module.charLevel)).catch(() => {});
+  }, [hints.pinyinAbove, charLevel]);
+  const pinyinFor = useMemo(() => hints.pinyinAbove && charLevel ? pinyinAboveLevel(hints.pinyinAbove, charLevel) : undefined, [hints.pinyinAbove, charLevel]);
   const [showSettings, setShowSettings] = useState(false);
   // One-time pointer to the appearance panel; most visitors never find it on their own.
   const [appearanceSeen, setAppearanceSeen] = useState(() => readString('appearance-seen', '') === '1');
@@ -595,10 +601,21 @@ const SongPage = () => {
            </div>
            <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
              <legend className="sr-only">Reading hints</legend>
-             <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
-               <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
-               Show {pronunciation.label}
-             </label>
+             <span className="inline-flex flex-wrap items-center gap-x-2">
+               <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
+                 <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
+                 Show {pronunciation.label}
+               </label>
+               {hints.pinyin && (
+                 <label className="inline-flex min-h-11 items-center gap-2">
+                   for
+                   <select value={hints.pinyinAbove} onChange={event => setHints(previous => ({ ...previous, pinyinAbove: Number(event.target.value) }))} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                     <option value={0}>all characters</option>
+                     {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>HSK {level + 1}+ characters</option>)}
+                   </select>
+                 </label>
+               )}
+             </span>
              {englishLines.some((line, i) => line.trim() && !repeatsOriginal(canonicalLines[i], line)) && (
                <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
                  <input type="checkbox" checked={hints.english} onChange={event => setHints(previous => ({ ...previous, english: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
@@ -606,7 +623,7 @@ const SongPage = () => {
                </label>
              )}
            </fieldset>
-           {(!hints.pinyin || !hints.english) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
+           {(!hints.pinyin || !hints.english || hints.pinyinAbove > 0) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
            <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}
            <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
@@ -631,10 +648,11 @@ const SongPage = () => {
                     fontSettings={fontSettings}
                     showPinyin={(hints.pinyin || revealedLines.has(index)) && !pronunciation.loading && !pronunciation.error}
                     showEnglish={hints.english || revealedLines.has(index)}
+                    pinyinFor={revealedLines.has(index) ? undefined : pinyinFor}
                     lyricColors={lyricColors}
                     onClick={handleLineClick}
                   />
-                  {((!hints.pinyin && [...line].some(isChinese)) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
+                  {(((!hints.pinyin || pinyinFor) && [...line].some(char => isChinese(char) && !(hints.pinyin && pinyinFor(char)))) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
                     <button type="button" aria-label={`${revealedLines.has(index) ? 'Hide' : 'Reveal'} hints for line ${index + 1}`} aria-expanded={revealedLines.has(index)}
                       onClick={() => setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; })}
                       className="ml-4 min-h-11 px-2 text-xs text-slate-400 hover:text-primary">
