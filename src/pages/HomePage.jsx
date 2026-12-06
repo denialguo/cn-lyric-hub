@@ -74,7 +74,7 @@ const HomePage = () => {
   const requestedTab = searchParams.get('tab') || savedTab;
   const activeTab = Object.hasOwn(TAB_QUERY, requestedTab) ? requestedTab : 'trending';
   const searchQuery = searchParams.get('q') || '';
-  const topic = (searchParams.get('topic') || '').trim();
+  const topic = searchParams.get('topic') || '';
   const [topicDraft, setTopicDraft] = useState(topic);
   useEffect(() => { setTopicDraft(topic); }, [topic]);
   const setTopic = value => setSearchParams(prev => { const next = new URLSearchParams(prev); if (value) next.set('topic', value); else next.delete('topic'); next.set('tab', 'all'); return next; });

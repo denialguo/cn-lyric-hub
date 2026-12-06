@@ -324,8 +324,8 @@ test('learning tools work with real browser input without production requests', 
       const taggedSong = { ...song, tags: ['Friendship'] };
       const rows = [
         ...Array.from({ length: 40 }, (_, i) => ({ ...song, id: 100 + i, slug: `friendship-${i}`, title_zh: '', title_en: `Friendship ${i}`, tags: ['Friendship'] })),
-        { ...song, id: 200, slug: 'family-a', title_zh: '', title_en: 'Shared home', tags: ['Family, (Home)'] },
-        { ...song, id: 201, slug: 'family-b', title_zh: '', title_en: 'Shared family', tags: ['Family, (Home)'] },
+        { ...song, id: 200, slug: 'family-a', title_zh: '', title_en: 'Shared home', tags: [' Family, (Home) '] },
+        { ...song, id: 201, slug: 'family-b', title_zh: '', title_en: 'Shared family', tags: [' Family, (Home) '] },
         { ...song, id: 202, slug: 'outside-topic', title_zh: '', title_en: 'Shared elsewhere', tags: ['Other'] },
       ];
       let failFamily = true;
@@ -341,9 +341,9 @@ test('learning tools work with real browser input without production requests', 
         let matches = rows;
         const tags = url.searchParams.get('tags');
         if (tags) {
-          const topic = tags === 'cs.{"Family, (Home)"}' ? 'Family, (Home)' : 'Friendship';
+          const topic = tags === 'cs.{" Family, (Home) "}' ? ' Family, (Home) ' : 'Friendship';
           requests.push({ tags, limit: Number(url.searchParams.get('limit')) });
-          if (topic === 'Family, (Home)' && failFamily) { failFamily = false; return route.fulfill({ status: 503, json: { message: 'Unavailable' } }); }
+          if (topic === ' Family, (Home) ' && failFamily) { failFamily = false; return route.fulfill({ status: 503, json: { message: 'Unavailable' } }); }
           matches = matches.filter(row => row.tags.includes(topic));
         }
         const ids = url.searchParams.get('id');
@@ -363,13 +363,13 @@ test('learning tools work with real browser input without production requests', 
         assert.equal(await library.locator('a[aria-label^="Read "]').count(), 40);
         assert.equal(requests.at(-1).limit, 73);
         const select = page.getByLabel('Topic or style', { exact: true });
-        await select.selectOption('Family, (Home)');
+        await select.selectOption(' Family, (Home) ');
         assert.equal(new URL(page.url()).searchParams.get('topic'), 'Friendship', 'Changing selection alone does not navigate');
         await page.getByRole('button', { name: 'Explore', exact: true }).click();
         await page.getByRole('button', { name: 'Try again', exact: true }).click();
         await library.locator('a[href="/song/family-a"]').first().waitFor();
         assert.equal(requests.at(-1).limit, 37, 'Changing topic resets pagination before requesting');
-        assert.equal(requests.at(-1).tags, 'cs.{"Family, (Home)"}', 'Punctuation stays in an exact array filter');
+        assert.equal(requests.at(-1).tags, 'cs.{" Family, (Home) "}', 'Punctuation stays in an exact array filter');
         assert.equal(await library.locator('a[aria-label^="Read "]').count(), 2);
         const input = page.getByRole('combobox', { name: /Search/ });
         await input.fill('Shared');
@@ -379,11 +379,11 @@ test('learning tools work with real browser input without production requests', 
         await suggestions.getByRole('option').first().waitFor();
         assert.equal(await suggestions.getByRole('option').count(), 2);
         assert.equal(await library.locator('a[href="/song/outside-topic"]').count(), 0);
-        assert.equal(new URL(page.url()).searchParams.get('topic'), 'Family, (Home)');
+        assert.equal(new URL(page.url()).searchParams.get('topic'), ' Family, (Home) ');
         await page.screenshot({ path: path.join(tmpdir(), `cn-topics-${width}.png`) });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.reload({ waitUntil: 'networkidle' });
-        assert.equal(await select.inputValue(), 'Family, (Home)');
+        assert.equal(await select.inputValue(), ' Family, (Home) ');
         await page.getByRole('button', { name: 'Clear search', exact: true }).click();
         await page.getByRole('heading', { name: 'Family, (Home) songs', exact: true }).waitFor();
         await page.getByRole('button', { name: 'Clear topic', exact: true }).click();
