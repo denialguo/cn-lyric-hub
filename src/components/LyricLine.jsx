@@ -7,6 +7,7 @@ const LyricLine = ({
   index, 
   originalText, 
   pinyin,
+  characterPronunciation,
   translatedText, 
   isActive, 
   fontSettings = { pinyin: 3, zh: 5, en: 3 },
@@ -32,7 +33,7 @@ const LyricLine = ({
   const hanziColor = lyricColors.hanzi !== 'default' ? lyricColors.hanzi : null;
   const englishColor = lyricColors.english !== 'default' ? lyricColors.english : null;
 
-  const aligned = useMemo(() => alignSyllables(originalText, pinyin), [originalText, pinyin]);
+  const aligned = useMemo(() => characterPronunciation ?? alignSyllables(originalText, pinyin), [originalText, pinyin, characterPronunciation]);
   const [fallback, setFallback] = useState(null);
   useEffect(() => {
     if (aligned || !showPinyin || !originalText || ![...originalText].some(isChinese)) return;
@@ -62,7 +63,7 @@ const LyricLine = ({
         return (
           <ruby key={i}>
             {char}
-            {showPinyin && (
+            {showPinyin && py && (
               <>
                 {/* rp is the fallback for engines without ruby support: 浪(làng) */}
                 <rp>(</rp>

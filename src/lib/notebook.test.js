@@ -103,3 +103,10 @@ test('Anki export is UTF-8 text with exactly two quoted fields, preserved notes 
   const firstField = entry => notebookTsv([entry]).split('#columns:Front\tBack\n')[1].split('\t')[0];
   assert.notEqual(firstField(noteFromLine(song, 0, '音樂')), firstField(noteFromLine(song, 2, '音樂')), 'Distinct contexts stay distinct under Anki first-field duplicate matching');
 });
+
+test('a notebook source snapshot can retain the chosen Cantonese pronunciation without changing lyrics', () => {
+  const entry = noteFromLine(song, 0, undefined, 'Music', 'jam1 ngok6');
+  assert.equal(entry.original, '音樂');
+  assert.equal(entry.pinyin, 'jam1 ngok6');
+  assert.equal(noteFromLine(song, 0).pinyin, 'yīn yuè');
+});

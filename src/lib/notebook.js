@@ -77,11 +77,11 @@ export function importNotebook(raw) {
   return { ...result, added: added.length, kept: incoming.notes.length - added.length };
 }
 
-export function noteFromLine(song, index, term, translation) {
+export function noteFromLine(song, index, term, translation, pronunciation) {
   const lines = (song?.lyrics_chinese || '').split('\n');
   const hasSource = Number.isInteger(index) && index >= 0 && index < lines.length && /^[1-9]\d*$/.test(String(song?.id));
   const original = hasSource ? lines[index] : '';
-  const row = studySheetLines([original], [(song?.lyrics_pinyin || '').split('\n')[index] || ''], [translation ?? (song?.lyrics_english || '').split('\n')[index] ?? ''])[0];
+  const row = studySheetLines([original], [pronunciation ?? (song?.lyrics_pinyin || '').split('\n')[index] ?? ''], [translation ?? (song?.lyrics_english || '').split('\n')[index] ?? ''])[0];
   return {
     id: crypto.randomUUID(), term: term ?? original, note: '',
     original, pinyin: hasSource ? row.pinyin : '', english: hasSource ? row.english : '',

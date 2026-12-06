@@ -2,7 +2,7 @@ import site from '../lib/site.json';
 import { selectedLineTranslation, matchesLine } from '../lib/lineAnchors';
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
-import { Music, Info, Type, Plus, Minus, RotateCcw, ArrowUp } from 'lucide-react';
+import { Music, Info, Type, Plus, Minus, RotateCcw, ArrowUp, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { tify, sify } from 'chinese-conv'; 
 import { useAuth } from '../context/AuthContext';
@@ -33,6 +33,7 @@ import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib/seo';
 import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
 import { repeatsOriginal } from '../lib/multilingual';
+import useSongPronunciation from '../hooks/useSongPronunciation';
 import { readingHints } from '../lib/readingHints';
 import { isChinese } from '../utils/lyrics';
 import { songHeading } from '../lib/songHeading';
@@ -115,6 +116,7 @@ const SongPage = () => {
   const { scriptMode, toggleScript, lyricColors, setLyricColors } = useTheme(); 
   
   const [song, setSong] = useState(() => readPrerenderedPage('song', slug));
+  const pronunciation = useSongPronunciation(song);
   const [loading, setLoading] = useState(!song);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -124,6 +126,7 @@ const SongPage = () => {
   );
   const lyricFont = ['serif', 'system', 'kai', 'mono', 'brush', 'cursive', 'hand', 'round', 'elegant'].includes(fontSettings.family) ? fontSettings.family : 'default';
 
+  const roomy = typeof fontSettings.roomy === 'boolean' ? fontSettings.roomy : pronunciation.mode === 'jyutping';
   const pinyinRoom = Number.isFinite(fontSettings.roomAmount) ? Math.min(1.2, Math.max(0, fontSettings.roomAmount)) : 0.45;
   const [hints, setHints] = useState(() => readingHints(readJson('reading-hints', null)));
   const [revealedLines, setRevealedLines] = useState(new Set());
@@ -352,7 +355,7 @@ const SongPage = () => {
   const canonicalLines = rawChinese.split('\n');
   const convertedChinese = scriptMode === 'traditional' ? tify(rawChinese) : sify(rawChinese);
   const chineseLines = convertedChinese.split('\n');
-  const pinyinLines = song.lyrics_pinyin ? song.lyrics_pinyin.split('\n') : []; 
+  const pinyinLines = pronunciation.lines;
   const englishLines = song.lyrics_english ? song.lyrics_english.split('\n') : [];
   const maxLines = Math.max(chineseLines.length, pinyinLines.length, englishLines.length);
   const lines = Array.from({ length: maxLines });
@@ -476,6 +479,9 @@ const SongPage = () => {
                     {showSettings && (
                       <M.div initial={{ opacity: 0, y: -8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: .97 }} transition={{ type: 'spring', duration: .25, bounce: .15 }} style={{ transformOrigin: 'top right' }} id="lyric-appearance" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setShowSettings(false); settingsRef.current?.querySelector('button')?.focus(); } }} className="fixed right-4 top-20 sm:absolute sm:right-0 sm:top-full mt-3 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-4 w-80 max-w-[calc(100vw-2rem)] sm:max-w-full max-h-[calc(100dvh-7rem)] sm:max-h-[70dvh] overflow-y-auto">
                           
+                          <div className="flex justify-end">
+                            <button type="button" aria-label="Close appearance" onClick={() => { setShowSettings(false); settingsRef.current?.querySelector('button')?.focus(); }} className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:text-white"><X size={18} aria-hidden="true" /></button>
+                          </div>
                           <label htmlFor="lyric-font" className="text-xs text-slate-400 block mb-2">Lyric font</label>
                           <select
                             id="lyric-font"
@@ -500,7 +506,7 @@ const SongPage = () => {
 
                           {/* SIZE CONTROLS */}
                           <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider mb-3">Size</p>
-                          <SizeControl label="Pinyin" type="pinyin" fontSettings={fontSettings} updateSize={updateSize} />
+                          <SizeControl label={pronunciation.label} type="pinyin" fontSettings={fontSettings} updateSize={updateSize} />
                           <SizeControl label="Hanzi" type="zh" fontSettings={fontSettings} updateSize={updateSize} />
                           <SizeControl label="English" type="en" fontSettings={fontSettings} updateSize={updateSize} />
                           <div className="flex items-center justify-between gap-4 mb-2">
@@ -508,19 +514,19 @@ const SongPage = () => {
                             <button
                               type="button"
                               role="switch"
-                              aria-checked={Boolean(fontSettings.roomy)}
+                              aria-checked={roomy}
                               aria-labelledby="pinyin-room-label"
-                              title="Gives every pinyin syllable room, even if characters sit further apart"
-                              onClick={() => setFontSettings(prev => ({ ...prev, roomy: !prev.roomy }))}
+                              title={`Gives every ${pronunciation.label} syllable room, even if characters sit further apart`}
+                              onClick={() => setFontSettings(prev => ({ ...prev, roomy: !roomy }))}
                               className="flex items-center gap-2 bg-slate-950 rounded-lg p-1 border border-slate-700 pr-3 min-h-11 text-slate-400 hover:text-white transition-colors"
                             >
-                              <span className={`relative w-9 h-5 rounded-full transition-colors ${fontSettings.roomy ? 'bg-primary' : 'bg-slate-800'}`}>
-                                <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${fontSettings.roomy ? 'translate-x-4' : ''}`} />
+                              <span className={`relative w-9 h-5 rounded-full transition-colors ${roomy ? 'bg-primary' : 'bg-slate-800'}`}>
+                                <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${roomy ? 'translate-x-4' : ''}`} />
                               </span>
-                              <span className="text-xs">Pinyin spacing</span>
+                              <span className="text-xs">{pronunciation.label} spacing</span>
                             </button>
                           </div>
-                          {fontSettings.roomy && (
+                          {roomy && (
                             <div className="flex items-center justify-between gap-4 mb-2">
                               <label htmlFor="pinyin-room" className="text-slate-400 text-xs font-bold uppercase tracking-wider w-16">Gap</label>
                               <input id="pinyin-room" type="range" min="0" max="1.2" step="0.05" value={pinyinRoom} onChange={event => setFontSettings(prev => ({ ...prev, roomAmount: Number(event.target.value) }))} className="flex-1 min-h-11 accent-[rgb(var(--color-primary-rgb))]" />
@@ -531,7 +537,7 @@ const SongPage = () => {
                           
                           {/* COLOR CONTROLS */}
                           <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider mb-3">Colors</p>
-                          <ColorRow label="Pinyin" type="pinyin" lyricColors={lyricColors} updateColor={updateColor} />
+                          <ColorRow label={pronunciation.label} type="pinyin" lyricColors={lyricColors} updateColor={updateColor} />
                           <ColorRow label="Hanzi" type="hanzi" lyricColors={lyricColors} updateColor={updateColor} />
                           <ColorRow label="English" type="english" lyricColors={lyricColors} updateColor={updateColor} />
 
@@ -560,8 +566,8 @@ const SongPage = () => {
                  </div>
 
                  <SaveSongButton song={song} />
-                 <SongPrint slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
-                 <SelectionLookup containerSelector="[data-lyric-list]" onSavePhrase={(term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index]))} />
+                 <SongPrint pronunciationLabel={pronunciation.label} slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
+                 <SelectionLookup pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={(term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || ''))} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>
@@ -570,11 +576,23 @@ const SongPage = () => {
              </div>
            </div>
            
+           <div className="mb-3 space-y-2">
+             <label className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
+               Pronunciation
+               <select value={pronunciation.mode} onChange={event => pronunciation.choose(event.target.value)} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                 <option value="pinyin">Mandarin pinyin</option>
+                 <option value="jyutping">Cantonese Jyutping</option>
+               </select>
+             </label>
+             {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
+             {pronunciation.error && <p role="alert" className="text-sm text-rose-300">Couldn’t load Jyutping. Choose Mandarin pinyin to keep reading with pronunciation.</p>}
+             {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="max-w-prose text-xs text-slate-400">Jyutping uses tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
+           </div>
            <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
              <legend className="sr-only">Reading hints</legend>
              <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
                <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
-               Show pinyin
+               Show {pronunciation.label}
              </label>
              {englishLines.some((line, i) => line.trim() && !repeatsOriginal(canonicalLines[i], line)) && (
                <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
@@ -586,7 +604,7 @@ const SongPage = () => {
            {(!hints.pinyin || !hints.english) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
            <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}
-           <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={fontSettings.roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
+           <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
             {(() => {
               const effective = effectiveEnglish;
               return lines.map((_, index) => {
@@ -602,10 +620,11 @@ const SongPage = () => {
                     index={index}
                     originalText={line}
                     pinyin={py}
+                    characterPronunciation={pronunciation.syllables?.[index] ?? (pronunciation.mode === 'jyutping' ? [] : undefined)}
                     translatedText={activeTranslation}
                     isActive={selectedLine === index}
                     fontSettings={fontSettings}
-                    showPinyin={hints.pinyin || revealedLines.has(index)}
+                    showPinyin={(hints.pinyin || revealedLines.has(index)) && !pronunciation.loading && !pronunciation.error}
                     showEnglish={hints.english || revealedLines.has(index)}
                     lyricColors={lyricColors}
                     onClick={handleLineClick}
@@ -617,9 +636,9 @@ const SongPage = () => {
                       {revealedLines.has(index) ? 'Hide hints' : 'Reveal hints'}
                     </button>
                   )}
-                  <LineActions index={index} canonicalLines={canonicalLines}
+                  <LineActions pronunciationLabel={pronunciation.label} index={index} canonicalLines={canonicalLines}
                     line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
-                    onCard={setCardLine} onNotebook={lineIndex => setNotebookEntry(noteFromLine(song, lineIndex, undefined, effectiveEnglish[lineIndex]))} />
+                    onCard={setCardLine} onNotebook={lineIndex => setNotebookEntry(noteFromLine(song, lineIndex, undefined, effectiveEnglish[lineIndex], pinyinLines[lineIndex] || ''))} />
                 </div>
               );
             });
@@ -722,6 +741,7 @@ const SongPage = () => {
                 lineIndex={selectedLine}
                 originalContent={chineseLines[selectedLine]}
                 pinyinContent={pinyinLines[selectedLine]}
+                pronunciationLabel={pronunciation.label}
                 defaultTranslation={repeatsOriginal(canonicalLines[selectedLine], englishLines[selectedLine]) ? '' : englishLines[selectedLine] || ''} 
                 onClose={() => setSelectedLine(null)}
                 onSelectTranslation={handleSelectTranslation}
@@ -736,7 +756,7 @@ const SongPage = () => {
       {cardLine !== null && <ShareCardDialog onClose={() => setCardLine(null)} data={{
         title: displayTitle, artist: primaryArtist,
         original: chineseLines[cardLine] || '', pinyin: fontSettings.pinyin >= 0 ? pinyinLines[cardLine] || '' : '',
-        english: englishLines[cardLine] || '',
+        english: effectiveEnglish[cardLine] || '',
         url: `${window.location.origin}/song/${song.slug}${buildLineHash(canonicalLines, cardLine)}`,
       }} />}
     </div>

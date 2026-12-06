@@ -12,6 +12,9 @@ const SYLLABLE_SEP = /[\s,.!?;:'"~·\-—…/\\*()[\]{}，。！？、；：（�
 // Bopomofo (+ extended) with 一 only when touching it, so ordinary 一 (一个) is untouched.
 const ZHUYIN_SPAN = /([\u3100-\u312F\u31A0-\u31BF]+(?:一[\u3100-\u312F\u31A0-\u31BF]*)*|一[\u3100-\u312F\u31A0-\u31BF]+)/u;
 
+// Odd parts are literal Zhuyin spans, including solfège written with Han 一.
+export const pronunciationParts = text => text.split(ZHUYIN_SPAN);
+
 export const isChinese = (char) => HAN_CHAR.test(char);
 
 export async function generatePinyin(lyricsText) {
@@ -27,7 +30,7 @@ export async function generatePinyin(lyricsText) {
     // not single characters — is what lets pinyin-pro resolve polyphones by
     // word context: 音乐 -> "yīn yuè", never "yīn lè".
     // Zhuyin solfège (ㄒ一ㄌㄚ) uses Han 一 as the vowel ㄧ; keep those spans verbatim.
-    return cleanLine.split(ZHUYIN_SPAN).map((part, i) => {
+    return pronunciationParts(cleanLine).map((part, i) => {
       if (i % 2) return part;
       return part.split(/(\p{Script=Han}+)/gu).map(segment =>
         HAN_CHAR.test(segment) ? pinyin(segment, { toneType: 'symbol' }) : segment).join('');

@@ -12,7 +12,7 @@ import { nestComments, retainDeletedParents } from '../lib/commentThreads';
 import { isRealAccount, DEFAULT_AVATAR } from '../lib/identity';
 import { readJson, writeJson } from '../lib/storage';
 
-const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyinContent, defaultTranslation, onClose, onSelectTranslation, selectedTranslation }) => {
+const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyinContent, pronunciationLabel = 'pinyin', defaultTranslation, onClose, onSelectTranslation, selectedTranslation }) => {
   const archiveOnly = lineIndex === -1;
   const originalLine = canonicalLines[lineIndex];
   const { user, ensureUser } = useAuth();
@@ -418,7 +418,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
         {pinyinContent && (
           <div className="bg-slate-900/50 p-3 rounded-lg border border-slate-800/50 relative group">
             <p className="text-slate-500 text-xs font-mono pr-8">{pinyinContent}</p>
-            <button onClick={() => handleCopy(pinyinContent)} className="absolute right-2 top-2 text-slate-600 hover:text-white opacity-70 hover:opacity-100 transition-opacity" title="Copy pinyin">
+            <button onClick={() => handleCopy(pinyinContent)} className="absolute right-2 top-2 text-slate-600 hover:text-white opacity-70 hover:opacity-100 transition-opacity" title={`Copy ${pronunciationLabel}`}>
                 <Copy size={14} />
             </button>
           </div>

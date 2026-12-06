@@ -5,7 +5,7 @@ import Dialog from './Dialog';
 import { studySheetLines } from '../lib/studySheet';
 import site from '../lib/site.json';
 
-export default function SongPrint({ slug, title, artist, original, pinyin, english }) {
+export default function SongPrint({ slug, title, artist, original, pinyin, english, pronunciationLabel = 'pinyin' }) {
   const [open, setOpen] = useState(false);
   const [includePinyin, setIncludePinyin] = useState(true);
   const [includeEnglish, setIncludeEnglish] = useState(true);
@@ -17,7 +17,7 @@ export default function SongPrint({ slug, title, artist, original, pinyin, engli
       <p className="mb-4 break-words font-medium text-white">{title} <span className="font-normal text-slate-400">— {artist}</span></p>
       <fieldset className="space-y-2 text-sm text-slate-300">
         <legend className="sr-only">Study sheet options</legend>
-        {rows.some(row => row.pinyin) && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={includePinyin} onChange={event => setIncludePinyin(event.target.checked)} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" /> Include pinyin</label>}
+        {rows.some(row => row.pinyin) && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={includePinyin} onChange={event => setIncludePinyin(event.target.checked)} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" /> Include {pronunciationLabel}</label>}
         {rows.some(row => row.english) && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={includeEnglish} onChange={event => setIncludeEnglish(event.target.checked)} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" /> Include English</label>}
         <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={notes} onChange={event => setNotes(event.target.checked)} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" /> Leave space for notes</label>
       </fieldset>

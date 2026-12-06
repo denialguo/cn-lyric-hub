@@ -4,10 +4,11 @@ import { useToast } from '../context/ToastContext';
 import PhraseExplorer from './PhraseExplorer';
 import Dialog from './Dialog';
 import { selectionPhrase, typedPhrase, MAX_SELECTION } from '../lib/selectionPhrase';
+import { generateJyutping } from '../utils/jyutping';
 import { generatePinyin } from '../utils/lyrics';
 
 /** A typed alternative to text selection makes contextual examples usable with keyboard and touch. */
-export default function SelectionLookup({ containerSelector, onSavePhrase }) {
+export default function SelectionLookup({ containerSelector, onSavePhrase, pronunciationMode = 'pinyin' }) {
   const { toast } = useToast();
   const id = useId();
   const trigger = useRef(null);
@@ -43,9 +44,9 @@ export default function SelectionLookup({ containerSelector, onSavePhrase }) {
   useEffect(() => {
     let cancelled = false;
     setPinyin('');
-    if (phrase) generatePinyin(phrase).then(value => { if (!cancelled) setPinyin(value); }).catch(() => {});
+    if (phrase) (pronunciationMode === 'jyutping' ? generateJyutping(phrase).then(lines => lines[0].text) : generatePinyin(phrase)).then(value => { if (!cancelled) setPinyin(value); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [phrase]);
+  }, [phrase, pronunciationMode]);
 
   const explore = selected => {
     setDraft(selected); setQuery(selected); setError('');

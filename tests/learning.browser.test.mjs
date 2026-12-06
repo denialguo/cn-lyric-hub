@@ -16,6 +16,13 @@ const song = {
   lyrics_english: 'Music is here\nHello\n\nI like music',
 };
 
+const cantoneseSong = {
+  ...song, id: 88, slug: 'cantonese-fixture', title_zh: '廣東歌',
+  lyrics_chinese: '行街銀行音樂\nHello\n\n香𠮷港\nㄒ一ㄌㄚ，一個',
+  lyrics_pinyin: 'xíng jiē yín háng yīn yuè\nHello\n\nxiāng jí gǎng\nㄒ一ㄌㄚ，yī gè',
+  lyrics_english: 'Shopping, banks and music\nHello\n\nHong Kong\nSolfège, one',
+};
+
 test('learning tools work with real browser input without production requests', { timeout: 120_000 }, async t => {
   const outDir = await mkdtemp(path.join(tmpdir(), 'cn-learning-'));
   let server, browser;
@@ -27,10 +34,14 @@ test('learning tools work with real browser input without production requests', 
   await build({ logLevel: 'error', define: {
     'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('https://learning-test.supabase.co'),
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('test-anon-key'),
-  }, build: { outDir, emptyOutDir: true } });
+  }, build: { outDir, emptyOutDir: true, manifest: true } });
   const template = await readFile(path.join(outDir, 'index.html'), 'utf8');
+  const assets = JSON.parse(await readFile(path.join(outDir, '.vite/manifest.json'), 'utf8'));
+  const jyutpingAsset = Object.entries(assets).find(([name]) => name.includes('/to-jyutping/'))?.[1].file;
+  assert.ok(jyutpingAsset, 'The optional Cantonese dictionary is a separately emitted chunk');
   await mkdir(path.join(outDir, 'song'));
   await writeFile(path.join(outDir, `song/${song.slug}.html`), prerender.songPage(template, song));
+  await writeFile(path.join(outDir, `song/${cantoneseSong.slug}.html`), prerender.songPage(template, cantoneseSong));
   server = await preview({ logLevel: 'silent', build: { outDir }, preview: { host: '127.0.0.1', port: 0 } });
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   browser = await chromium.launch();
@@ -619,6 +630,152 @@ test('learning tools work with real browser input without production requests', 
       await editor.getByRole('alert').getByText('Couldn’t read this notebook. Your data has been kept. Download a backup before making changes.', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem('lyric-notebook')), '{broken notebook');
       assert.equal(await editor.isVisible(), true, 'Failed save keeps the entered text available');
+    } finally { await context.close(); }
+  });
+
+  for (const width of [1280, 390]) {
+    await t.test(`Cantonese pronunciation at ${width}px: lazy loading, alignment and reusable study actions`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedText = text; } } }));
+      const page = await context.newPage();
+      const writes = [], errors = [], dictionary = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method() + ' ' + url.pathname);
+        if (url.pathname === '/' + jyutpingAsset) dictionary.push(url.pathname);
+        if (url.origin === origin) return route.continue();
+        if (url.hostname !== 'learning-test.supabase.co') return route.abort();
+        if (url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: url.searchParams.get('slug').includes(cantoneseSong.slug) ? cantoneseSong : song });
+        return route.fulfill({ json: [] });
+      });
+      try {
+        await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
+        const snapshot = await page.locator('#prerender-data').textContent();
+        const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
+        assert.equal(await mode.inputValue(), 'pinyin');
+        assert.deepEqual(dictionary, [], 'Mandarin reading does not download the Cantonese dictionary');
+        await mode.selectOption('jyutping');
+        await page.locator('#line-1 rt').filter({ hasText: 'haang4' }).waitFor();
+        assert.deepEqual(await page.locator('#line-1 rt').allTextContents(), ['haang4', 'gaai1', 'ngan4', 'hong4', 'jam1', 'ngok6']);
+        assert.equal(dictionary.length, 1);
+        assert.deepEqual(await page.locator('#line-4 rt').allTextContents(), ['hoeng1', 'gong2']);
+        assert.deepEqual(await page.locator('#line-5 rt').allTextContents(), ['jat1', 'go3']);
+        assert.equal(await page.locator('#line-2').getByText('Hello', { exact: true }).count(), 1);
+        const hints = page.getByRole('checkbox', { name: 'Show Jyutping', exact: true });
+        await hints.uncheck();
+        assert.equal(await page.locator('#line-1 rt').count(), 0);
+        await page.getByRole('button', { name: 'Reveal hints for line 1', exact: true }).click();
+        assert.equal(await page.locator('#line-1 rt').count(), 6);
+        await hints.check();
+        const trigger = page.getByRole('button', { name: 'Actions for line 1', exact: true });
+        await trigger.click();
+        await page.getByRole('button', { name: 'Copy with Jyutping & English', exact: true }).click();
+        await page.waitForFunction(() => window.copiedText?.includes('haang4 gaai1 ngan4 hong4 jam1 ngok6'));
+        assert.equal(await trigger.evaluate(node => document.activeElement === node), true);
+        await trigger.click();
+        await page.getByRole('button', { name: 'Share card…', exact: true }).click();
+        const card = page.getByRole('dialog', { name: 'Share this line', exact: true });
+        await card.getByRole('button', { name: 'Copy text', exact: true }).click();
+        assert.ok((await page.evaluate(() => window.copiedText)).includes('haang4 gaai1 ngan4 hong4 jam1 ngok6'));
+        for (let n = 0; n < 8; n++) {
+          await page.keyboard.press('Tab');
+          const focus = await card.evaluate(node => ({ inside: node.contains(document.activeElement), documentFocused: document.hasFocus(), active: document.activeElement.outerHTML.slice(0, 200) }));
+          assert.ok(focus.inside || !focus.documentFocused, JSON.stringify(focus));
+        }
+        await page.keyboard.press('Escape');
+        assert.equal(await trigger.evaluate(node => document.activeElement === node), true);
+        await trigger.click();
+        await page.getByRole('button', { name: 'Save to notebook', exact: true }).click();
+        const editor = page.getByRole('dialog', { name: 'Save to notebook', exact: true });
+        await editor.getByText('haang4 gaai1 ngan4 hong4 jam1 ngok6', { exact: true }).waitFor();
+        await editor.getByRole('button', { name: 'Save entry', exact: true }).click();
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lyric-notebook')).notes[0]);
+        assert.equal(saved.original, cantoneseSong.lyrics_chinese.split('\n')[0]);
+        assert.equal(saved.pinyin, 'haang4 gaai1 ngan4 hong4 jam1 ngok6');
+        await page.getByRole('button', { name: 'Print lyrics', exact: true }).click();
+        const print = page.getByRole('dialog', { name: 'Print lyrics', exact: true });
+        assert.equal(await print.getByRole('checkbox', { name: 'Include Jyutping', exact: true }).isChecked(), true);
+        assert.equal(await page.locator('[data-print-lyrics] .print-pinyin').first().textContent(), saved.pinyin);
+        await page.keyboard.press('Escape');
+        await page.locator('#line-1 [role="button"]').click();
+        await page.getByRole('button', { name: 'Copy Jyutping', exact: true }).click();
+        assert.equal(await page.evaluate(() => window.copiedText), saved.pinyin);
+        await page.getByRole('button', { name: 'Close line contributions', exact: true }).click();
+        await page.getByRole('button', { name: 'Close line contributions', exact: true }).waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+        assert.equal(await page.getByRole('switch', { name: 'Room', exact: true }).getAttribute('aria-checked'), 'true');
+        await page.getByRole('button', { name: '简体字', exact: true }).click();
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
+        await page.getByRole('switch', { name: 'Room', exact: true }).waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#line-1 ruby').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent).join('')), '行街銀行音樂');
+        assert.deepEqual(await page.locator('#line-1 rt').allTextContents(), ['haang4', 'gaai1', 'ngan4', 'hong4', 'jam1', 'ngok6']);
+        assert.equal(await page.locator('#prerender-data').textContent(), snapshot);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await page.screenshot({ path: path.join(tmpdir(), `cn-jyutping-${width}.png`), fullPage: true });
+        await page.reload({ waitUntil: 'networkidle' });
+        assert.equal(await mode.inputValue(), 'jyutping');
+        await page.locator('#line-1 rt').filter({ hasText: 'haang4' }).waitFor();
+        await page.goto(origin + '/song/' + song.slug, { waitUntil: 'networkidle' });
+        assert.equal(await mode.inputValue(), 'pinyin', 'A Cantonese preference does not leak into another song');
+        await page.getByRole('checkbox', { name: 'Show pinyin', exact: true }).waitFor();
+        assert.deepEqual(writes, []);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
+
+  await t.test('a late dictionary load cannot replace restored Mandarin pronunciation', async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    let requested;
+    const requestedPromise = new Promise(resolve => { requested = resolve; });
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/' + jyutpingAsset) { requested(); await pending; return route.continue(); }
+      if (url.origin === origin) return route.continue();
+      if (url.hostname === 'learning-test.supabase.co' && url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: cantoneseSong });
+      return route.fulfill({ json: [] });
+    });
+    try {
+      await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
+      const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
+      await mode.selectOption('jyutping');
+      await requestedPromise;
+      await page.getByRole('status').getByText('Loading Jyutping…', { exact: true }).waitFor();
+      assert.equal(await page.locator('#line-1 rt').count(), 0, 'Loading Jyutping never presents Mandarin under a Cantonese label');
+      await mode.selectOption('pinyin');
+      release();
+      await page.waitForLoadState('networkidle');
+      assert.equal(await mode.inputValue(), 'pinyin');
+      assert.ok((await page.locator('#line-1 rt').allTextContents()).includes('yuè'));
+      assert.ok(!(await page.locator('#line-1 rt').allTextContents()).includes('ngok6'));
+    } finally { release(); await context.close(); }
+  });
+
+  await t.test('dictionary failure leaves lyrics readable and permits returning to Mandarin', async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/' + jyutpingAsset) return route.abort();
+      if (url.origin === origin) return route.continue();
+      if (url.hostname === 'learning-test.supabase.co' && url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: cantoneseSong });
+      return route.fulfill({ json: [] });
+    });
+    try {
+      await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
+      const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
+      await mode.selectOption('jyutping');
+      await page.getByRole('alert').getByText('Couldn’t load Jyutping. Choose Mandarin pinyin to keep reading with pronunciation.', { exact: true }).waitFor();
+      await page.waitForLoadState('networkidle');
+      assert.equal(await page.locator('#line-1 rt').count(), 0);
+      assert.equal(await page.locator('[data-lyric-list] > div').count(), 5);
+      await mode.selectOption('pinyin');
+      await page.getByRole('checkbox', { name: 'Show pinyin', exact: true }).waitFor();
+      assert.ok((await page.locator('#line-1 rt').allTextContents()).includes('yuè'));
     } finally { await context.close(); }
   });
 

@@ -48,3 +48,13 @@ test('a mixed Chinese/English original is not treated as a duplicate of its tran
   const html = render('我真的特别爱你 baby', 'I truly love you baby');
   assert.equal(rows(html, 'I truly love you baby'), 1);
 });
+
+test('explicit Cantonese character slots never shift across unknown glyphs or use stored Mandarin', () => {
+  const html = renderToStaticMarkup(createElement(LyricLine, { index: 0, originalText: '香𠮷港', pinyin: 'xiāng jí gǎng', characterPronunciation: ['hoeng1', '', 'gong2'], onClick() {} }));
+  const ruby = [...html.matchAll(/<ruby>([\s\S]*?)<\/ruby>/g)].map(match => match[1]);
+  assert.equal(ruby.length, 3);
+  assert.match(ruby[0], /hoeng1/);
+  assert.doesNotMatch(ruby[1], /<rt|jí/);
+  assert.match(ruby[2], /gong2/);
+  assert.doesNotMatch(html, /xiāng|gǎng/);
+});
