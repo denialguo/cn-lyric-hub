@@ -144,6 +144,7 @@ const SongPage = () => {
   }, [hints.pinyinAbove, charLevel]);
   const pinyinFor = useMemo(() => hints.pinyinAbove && charLevel ? pinyinAboveLevel(hints.pinyinAbove, charLevel) : undefined, [hints.pinyinAbove, charLevel]);
   const [showSettings, setShowSettings] = useState(false);
+  const [toolsOpened, setToolsOpened] = useState(false);
   // One-time pointer to the appearance panel; most visitors never find it on their own.
   const [appearanceSeen, setAppearanceSeen] = useState(() => readString('appearance-seen', '') === '1');
   const [hasEarlier, setHasEarlier] = useState(false);
@@ -584,7 +585,7 @@ const SongPage = () => {
            </div>
 
            {/* Learner tools stay one tap away so phones reach the lyrics first. */}
-           <details onToggle={event => event.currentTarget.open && trackFeature('study_tools')} className="group/tools rounded-xl border border-slate-800 text-sm text-slate-300">
+           <details onToggle={event => { if (event.currentTarget.open) { setToolsOpened(true); trackFeature('study_tools'); } }} className="group/tools rounded-xl border border-slate-800 text-sm text-slate-300">
              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-slate-400 hover:text-slate-200 [&::-webkit-details-marker]:hidden">
                <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open/tools:rotate-180" /> Study tools
                {(pronunciation.mode === 'jyutping' || hints.pinyinAbove > 0) && <span className="text-xs text-primary">{[pronunciation.mode === 'jyutping' && 'Jyutping', hints.pinyinAbove > 0 && `${pronunciation.label} for HSK ${hints.pinyinAbove + 1}+`].filter(Boolean).join(' · ')}</span>}
@@ -605,14 +606,14 @@ const SongPage = () => {
                    {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>HSK {level + 1}+ characters</option>)}
                  </select>
                </label>
-               {pronunciation.mode === 'pinyin' && <PinyinGuide chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
+               {/* Mounted on first open: the guide loads pinyin-pro (~140 KB gzip). */}
+               {toolsOpened && pronunciation.mode === 'pinyin' && <PinyinGuide chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                  {pronunciation.mode !== 'jyutping' && <TonePractice chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
                  <SongPrint pronunciationLabel={pronunciation.label} slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary">Karaoke</Link>
                  )}
-                 <button onClick={() => navigate(`/edit/${song.id}`)} className="min-h-11 text-xs text-slate-400 hover:text-primary">Suggest Edit</button>
                </div>
              </div>
            </details>
@@ -675,6 +676,7 @@ const SongPage = () => {
             });
             })()}
            </div>
+           <p className="mt-6 text-xs text-slate-400">Spot a mistake? <button type="button" onClick={() => navigate(`/edit/${song.id}`)} className="min-h-11 text-primary hover:underline">Suggest Edit</button></p>
            {hasEarlier && <button onClick={() => setSelectedLine(-1)} className="mt-6 min-h-11 text-xs text-slate-400 hover:text-primary">Earlier contributions from previous lyric versions</button>}
 
            {/* Bio */}

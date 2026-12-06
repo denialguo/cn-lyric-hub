@@ -66,9 +66,15 @@ test('song page explains the pinyin spellings this song uses', { timeout: 180_00
     await t.test(`at ${width}px with a voice`, async () => {
       const { context, page, state } = await open({ width });
       try {
+        // The guide needs pinyin-pro (~140 KB gzip); a closed Study tools panel must not fetch it.
+        const scripts = () => page.evaluate(() => performance.getEntriesByType('resource').filter(entry => entry.name.endsWith('.js')).length);
+        const before = await scripts();
+        await page.waitForTimeout(300);
+        assert.equal(await scripts(), before, 'Nothing loads while the panel is closed');
         await page.locator('summary', { hasText: 'Study tools' }).click();
         const summary = page.locator('summary', { hasText: 'How to read the pinyin in this song' });
         await summary.focus();
+        assert.ok(await scripts() > before, 'Opening the panel loads the guide');
         await page.keyboard.press('Enter');
         const details = summary.locator('xpath=..');
         assert.equal(await details.evaluate(node => node.open), true);
