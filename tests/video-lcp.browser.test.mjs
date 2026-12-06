@@ -54,7 +54,9 @@ test('a song video poster paints from the prerendered HTML in the same box React
     });
     return { context, page: await context.newPage(), posterRequests };
   };
-  const box = page => page.locator('[data-video-poster]').evaluate(node => {
+  // The thumbnail is the LCP element; React must draw it in the same box (VideoEmbed and its
+  // SongPage slot vs videoPoster() in prerender.cjs: change one, change the other).
+  const box = page => page.locator('img[src*="i.ytimg.com"]').evaluate(node => {
     const { width, height, top, left } = node.getBoundingClientRect();
     return [width, height, top, left].map(Math.round);
   });
@@ -68,7 +70,7 @@ test('a song video poster paints from the prerendered HTML in the same box React
         await live.page.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
         await live.page.getByRole('button', { name: /^Play / }).waitFor();
         assert.deepEqual(await box(still.page), await box(live.page));
-        assert.equal(await still.page.locator('[data-video-poster] img').getAttribute('fetchpriority'), 'high');
+        assert.equal(await still.page.locator('img[src*="i.ytimg.com"]').getAttribute('fetchpriority'), 'high');
         assert.deepEqual(still.posterRequests, [`/vi/${VIDEO}/hqdefault.jpg`]);
         // Lyrics stay readable without JavaScript, below the poster on phones.
         await still.page.getByText('月亮代表我的心').waitFor();
