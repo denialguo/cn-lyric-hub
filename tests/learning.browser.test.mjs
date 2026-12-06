@@ -40,7 +40,7 @@ test('learning tools work with real browser input without production requests', 
       const page = await context.newPage();
       const errors = [], writes = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.route('**/*', route => {
+      await context.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
         if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method() + ' ' + url.pathname);
         if (url.origin === origin) return route.continue();
@@ -85,4 +85,68 @@ test('learning tools work with real browser input without production requests', 
       } finally { await context.close(); }
     });
   }
+  for (const width of [1280, 390, 320]) {
+    await t.test(`saved songs at ${width}px: persistence, focus containment, navigation and removal`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 844 } });
+      const page = await context.newPage();
+      const errors = [], writes = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+        if (url.origin === origin) return route.continue();
+        if (url.hostname !== 'learning-test.supabase.co') return route.abort();
+        if (url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: song });
+        return route.fulfill({ json: [] });
+      });
+      try {
+        await page.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: 'Save song', exact: true }).click();
+        const saved = page.getByRole('button', { name: 'Saved song', exact: true });
+        assert.equal(await saved.getAttribute('aria-pressed'), 'true');
+        await page.reload({ waitUntil: 'networkidle' });
+        assert.equal(await saved.getAttribute('aria-pressed'), 'true');
+        const trigger = page.getByRole('button', { name: 'Saved songs', exact: true });
+        await trigger.click();
+        const dialog = page.getByRole('dialog', { name: 'Saved songs', exact: true });
+        await dialog.waitFor();
+        assert.equal(await dialog.getByRole('link', { name: /学习歌曲/ }).count(), 1);
+        for (let i = 0; i < 6; i++) {
+          await page.keyboard.press('Tab');
+          const focus = await page.evaluate(() => ({
+            inside: document.querySelector('dialog[open]').contains(document.activeElement),
+            documentFocused: document.hasFocus(),
+            active: document.activeElement.outerHTML.slice(0, 200),
+          }));
+          assert.ok(focus.inside || !focus.documentFocused, JSON.stringify(focus));
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ path: path.join(tmpdir(), `cn-saved-songs-${width}.png`) });
+        await page.keyboard.press('Escape');
+        assert.equal(await dialog.isVisible(), false);
+        assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
+        await trigger.click();
+        await dialog.getByRole('link', { name: /学习歌曲/ }).click();
+        assert.equal(await dialog.isVisible(), false, 'Following a saved song dismisses the library');
+        const otherTab = await context.newPage();
+        await otherTab.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
+        assert.equal(await otherTab.getByRole('button', { name: 'Saved song', exact: true }).getAttribute('aria-pressed'), 'true');
+        await page.bringToFront();
+        await trigger.click();
+        await dialog.getByRole('button', { name: 'Remove 学习歌曲 from saved songs', exact: true }).click();
+        await dialog.getByText('Use “Save song” on a song you want to revisit.', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await page.getByRole('button', { name: 'Save song', exact: true }).getAttribute('aria-pressed'), 'false');
+        await otherTab.getByRole('button', { name: 'Save song', exact: true }).waitFor();
+        await otherTab.close();
+        await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Disabled', 'QuotaExceededError'); }; });
+        await page.getByRole('button', { name: 'Save song', exact: true }).click();
+        await page.getByText('Couldn’t update saved songs. Browser storage may be full or disabled.', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('button', { name: 'Saved song', exact: true }).count(), 0, 'No false saved state when storage fails');
+        assert.deepEqual(writes, []);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
+
 });

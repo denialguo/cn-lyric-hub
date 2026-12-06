@@ -20,6 +20,7 @@ import LineActions from '../components/LineActions';
 import ShareCardDialog from '../components/ShareCardDialog';
 import SelectionLookup from '../components/SelectionLookup';
 import SongShare from '../components/SongShare';
+import { SaveSongButton } from '../components/SavedSongs';
 import { lineElementId, parseLineHash, resolveLine, buildLineHash } from '../lib/lineLinks';
 import { youtubeId } from '../lib/youtube';
 import { loadCues } from '../lib/timingData';
@@ -441,7 +442,7 @@ const SongPage = () => {
              <h3 className="text-xl font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
               <Music className="w-5 h-5" /> Lyrics
              </h3>
-             <div className="flex gap-2 items-center">
+             <div className="flex flex-wrap gap-2 items-center">
                  
                  {/* SETTINGS DROPDOWN */}
                  <div ref={settingsRef}>
@@ -552,6 +553,7 @@ const SongPage = () => {
                     </AnimatePresence>
                  </div>
 
+                 <SaveSongButton song={song} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary ml-2">Karaoke</Link>

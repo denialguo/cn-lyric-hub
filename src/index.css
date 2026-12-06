@@ -361,3 +361,7 @@ ruby rt {
   .home-categories { width: 100%; }
   .home-category { flex: 1 1 auto; }
 }
+
+/* Keep scroll gestures in native modals without changing the page scrollbar. */
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
