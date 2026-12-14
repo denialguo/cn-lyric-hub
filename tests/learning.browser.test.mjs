@@ -63,8 +63,10 @@ test('learning tools work with real browser input without production requests', 
       });
       try {
         await page.goto(`${origin}/song/${song.slug}`, { waitUntil: 'networkidle' });
-        const pinyin = page.getByRole('checkbox', { name: 'Show pinyin', exact: true });
-        const english = page.getByRole('checkbox', { name: 'Show English', exact: true });
+        // Pinyin and English visibility live in the Appearance panel.
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+        const pinyin = page.getByRole('switch', { name: 'Show pinyin', exact: true });
+        const english = page.getByRole('switch', { name: 'Show English', exact: true });
         assert.equal(await pinyin.isChecked(), true);
         assert.equal(await english.isChecked(), true);
         assert.equal(await page.locator('#line-1 rt').count(), 5);
@@ -75,6 +77,7 @@ test('learning tools work with real browser input without production requests', 
         assert.equal(await page.locator('[data-lyric-list] rt').count(), 0);
         assert.equal(await page.locator('#line-1').getByText('Music is here', { exact: true }).count(), 0);
         assert.ok(!(await page.locator('#line-1 [role="button"]').getAttribute('aria-label')).includes('Music is here'));
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
         await page.getByRole('button', { name: 'Reveal hints for line 1', exact: true }).click();
         assert.equal(await page.locator('#line-1 rt').count(), 5);
         await page.locator('#line-1').getByText('Music is here', { exact: true }).waitFor();
@@ -87,6 +90,7 @@ test('learning tools work with real browser input without production requests', 
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.screenshot({ path: path.join(tmpdir(), `cn-reading-recall-${width}.png`) });
         await page.reload({ waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
         assert.equal(await pinyin.isChecked(), false);
         assert.equal(await english.isChecked(), false);
         assert.equal(await page.locator('[data-lyric-list] rt').count(), 0);
@@ -674,12 +678,16 @@ test('learning tools work with real browser input without production requests', 
         assert.deepEqual(await page.locator('#line-4 rt').allTextContents(), ['hoeng1', 'gong2']);
         assert.deepEqual(await page.locator('#line-5 rt').allTextContents(), ['jat1', 'go3']);
         assert.equal(await page.locator('#line-2').getByText('Hello', { exact: true }).count(), 1);
-        const hints = page.getByRole('checkbox', { name: 'Show Jyutping', exact: true });
+        const hints = page.getByRole('switch', { name: 'Show Jyutping', exact: true });
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
         await hints.uncheck();
         assert.equal(await page.locator('#line-1 rt').count(), 0);
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
         await page.getByRole('button', { name: 'Reveal hints for line 1', exact: true }).click();
         assert.equal(await page.locator('#line-1 rt').count(), 6);
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
         await hints.check();
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
         const trigger = page.getByRole('button', { name: 'Actions for line 1', exact: true });
         await trigger.click();
         await page.getByRole('button', { name: 'Copy with Jyutping & English', exact: true }).click();
@@ -735,7 +743,8 @@ test('learning tools work with real browser input without production requests', 
         await page.getByRole('button', { name: 'Appearance', exact: true }).click();
         assert.equal(await mode.inputValue(), 'pinyin', 'A Cantonese preference does not leak into another song');
         await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
-        await page.getByRole('checkbox', { name: 'Show pinyin', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+        await page.getByRole('switch', { name: 'Show pinyin', exact: true }).waitFor();
         assert.deepEqual(writes, []);
         assert.deepEqual(errors, []);
       } finally { await context.close(); }
@@ -796,7 +805,8 @@ test('learning tools work with real browser input without production requests', 
       assert.equal(await page.locator('#line-1 rt').count(), 0);
       assert.equal(await page.locator('[data-lyric-list] > div').count(), 5);
       await alert.getByRole('button', { name: 'Use Mandarin pinyin', exact: true }).click();
-      await page.getByRole('checkbox', { name: 'Show pinyin', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+      await page.getByRole('switch', { name: 'Show pinyin', exact: true }).waitFor();
       assert.ok((await page.locator('#line-1 rt').allTextContents()).includes('yuè'));
     } finally { await context.close(); }
   });

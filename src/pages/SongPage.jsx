@@ -508,13 +508,20 @@ const SongPage = () => {
                           <div className="flex justify-end">
                             <button type="button" aria-label="Close appearance" onClick={() => { setShowSettings(false); settingsRef.current?.querySelector('button')?.focus(); }} className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:text-white"><X size={18} aria-hidden="true" /></button>
                           </div>
+                          <SwitchRow id="show-pinyin-label" label={`Show ${pronunciation.label}`} checked={hints.pinyin}
+                            onChange={value => setHints(previous => ({ ...previous, pinyin: value }))} />
+                          {englishLines.some((line, i) => line.trim() && !repeatsOriginal(canonicalLines[i], line)) && (
+                            <SwitchRow id="show-english-label" label="Show English" checked={hints.english}
+                              onChange={value => setHints(previous => ({ ...previous, english: value }))} />
+                          )}
+                          <div className="h-px bg-slate-800 my-4" />
                           <label htmlFor="lyric-font" className="text-xs text-slate-400 block mb-2">Lyric font</label>
                           <select
                             id="lyric-font"
                             name="lyric-font"
                             value={lyricFont}
                             onChange={event => setFontSettings(prev => ({ ...prev, family: event.target.value }))}
-                            className="w-full min-h-11 bg-slate-950 text-slate-200 border border-slate-700 rounded-lg px-3 text-base"
+                            className="w-full min-h-11 bg-slate-950 text-slate-200 border border-slate-700 rounded-lg px-3 text-base sm:text-sm"
                           >
                             <option value="default">Default</option>
                             <option value="serif">Serif</option>
@@ -530,7 +537,7 @@ const SongPage = () => {
                           <p className="text-xs text-slate-400 mt-2">Fonts vary by device; unavailable styles use a fallback.</p>
                           <label htmlFor="lyric-pronunciation" className="text-xs text-slate-400 block mt-4 mb-2">Pronunciation</label>
                           <select id="lyric-pronunciation" value={pronunciation.mode} onChange={event => { pronunciation.choose(event.target.value); trackFeature('pronunciation', { mode: event.target.value }); }}
-                            className="w-full min-h-11 bg-slate-950 text-slate-200 border border-slate-700 rounded-lg px-3 text-base">
+                            className="w-full min-h-11 bg-slate-950 text-slate-200 border border-slate-700 rounded-lg px-3 text-base sm:text-sm">
                             <option value="pinyin">Mandarin pinyin</option>
                             <option value="jyutping">Cantonese Jyutping</option>
                           </select>
@@ -622,19 +629,6 @@ const SongPage = () => {
            </details>}
            {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
            {pronunciation.error && <div role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-rose-300"><p>Couldn’t load Jyutping.</p><button type="button" onClick={() => pronunciation.choose('pinyin')} className="min-h-11 text-primary hover:underline">Use Mandarin pinyin</button></div>}
-           <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
-             <legend className="sr-only">Reading hints</legend>
-             <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
-               <input type="checkbox" checked={hints.pinyin} onChange={event => setHints(previous => ({ ...previous, pinyin: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
-               Show {pronunciation.label}
-             </label>
-             {englishLines.some((line, i) => line.trim() && !repeatsOriginal(canonicalLines[i], line)) && (
-               <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer">
-                 <input type="checkbox" checked={hints.english} onChange={event => setHints(previous => ({ ...previous, english: event.target.checked }))} className="h-4 w-4 accent-[rgb(var(--color-primary-rgb))]" />
-                 Show English
-               </label>
-             )}
-           </fieldset>
            {learnerMode && (!hints.pinyin || !hints.english || hints.pinyinAbove > 0) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
            <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}

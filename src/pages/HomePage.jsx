@@ -291,24 +291,24 @@ const HomePage = () => {
           </div>
 
         <search aria-label="Browse by topic" className="mb-6">
-          <form action="/" method="get" key={`${topic}:${level}`} onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); setFilters(String(data.get('topic') || ''), searchQuery.trim() ? (level ? String(level) : '') : String(data.get('level') || '')); }} className="flex flex-wrap items-end gap-3">
-            <div className="w-full min-w-0 sm:w-auto">
-              <label htmlFor="song-topic" className="mb-1 block text-xs text-slate-400">Topic or style</label>
-              <select id="song-topic" name="topic" value={topicDraft} onChange={event => setTopicDraft(event.target.value)} className="min-h-11 w-full max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-base text-slate-200 sm:w-64">
+          <form action="/" method="get" key={`${topic}:${level}`} onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); setFilters(String(data.get('topic') || ''), searchQuery.trim() ? (level ? String(level) : '') : String(data.get('level') || '')); }} className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0">
+              <label htmlFor="song-topic" className="sr-only">Topic or style</label>
+              <select id="song-topic" name="topic" value={topicDraft} onChange={event => setTopicDraft(event.target.value)} className="min-h-11 max-w-full rounded-full border border-slate-700 bg-slate-950 pl-4 pr-8 text-base sm:text-sm text-slate-300 hover:border-slate-500">
                 <option value="">All topics</option>
                 {topic && !catalogue?.topics?.some(item => item.name === topic) && <option value={topic}>{topic}</option>}
                 {catalogue?.topics?.map(item => <option key={item.name} value={item.name}>{item.name} ({item.count})</option>)}
               </select>
             </div>
-            {!searchQuery.trim() && (learnerMode || level > 0) && <div className="w-full min-w-0 sm:w-auto">
-              <label htmlFor="song-level" className="mb-1 block text-xs text-slate-400">Reading level</label>
-              <select id="song-level" name="level" value={levelDraft} onChange={event => setLevelDraft(event.target.value)} aria-describedby="song-level-hint" className="min-h-11 w-full max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-base text-slate-200 sm:w-48">
+            {!searchQuery.trim() && (learnerMode || level > 0) && <div className="min-w-0">
+              <label htmlFor="song-level" className="sr-only">Reading level</label>
+              <select id="song-level" name="level" value={levelDraft} onChange={event => setLevelDraft(event.target.value)} aria-describedby="song-level-hint" className="min-h-11 max-w-full rounded-full border border-slate-700 bg-slate-950 pl-4 pr-8 text-base sm:text-sm text-slate-300 hover:border-slate-500">
                 <option value="">Any level</option>
                 {READING_LEVELS.map(n => <option key={n} value={n}>Up to {levelLabel(n)}</option>)}
               </select>
             </div>}
             {searchQuery && <input type="hidden" name="q" value={searchQuery} />}
-            <button type="submit" className="min-h-11 rounded-lg border border-slate-700 px-4 text-sm text-slate-300 hover:text-primary">Explore</button>
+            <button type="submit" className="min-h-11 rounded-full border border-slate-700 px-4 text-sm font-bold text-slate-300 hover:border-slate-500 hover:text-white">Explore</button>
             {topic && <button type="button" onClick={() => setTopic('')} className="min-h-11 px-2 text-sm text-slate-400 hover:text-primary">Clear topic</button>}
             {level > 0 && !searchQuery.trim() && <button type="button" onClick={() => setFilters(topic, '')} className="min-h-11 px-2 text-sm text-slate-400 hover:text-primary">Clear level</button>}
           </form>

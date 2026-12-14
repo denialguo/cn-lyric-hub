@@ -86,9 +86,11 @@ test('pinyin can be limited to characters above an HSK level', { timeout: 180_00
         await page.getByRole('button', { name: 'Reveal hints for line 2' }).waitFor();
 
         // Turning pinyin off hides every reading; the level choice waits in Study tools.
-        await page.getByRole('checkbox', { name: 'Show pinyin' }).uncheck();
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+        await page.getByRole('switch', { name: 'Show pinyin' }).uncheck();
         assert.equal((await readings(0)).length, 0);
-        await page.getByRole('checkbox', { name: 'Show pinyin' }).check();
+        await page.getByRole('switch', { name: 'Show pinyin' }).check();
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
         await limit.selectOption('0');
         await page.waitForFunction(() => document.querySelectorAll('[data-lyric-index="0"] rt').length === 8);
         assert.equal(await page.getByRole('button', { name: /Reveal hints/ }).count(), 0, 'Nothing to reveal when all pinyin shows');
