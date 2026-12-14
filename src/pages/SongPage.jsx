@@ -31,8 +31,10 @@ import { recordView } from '../lib/recentlyViewed';
 import { isAdmin } from '../lib/identity';
 import { readJson, writeJson, readString, writeString } from '../lib/storage';
 import { isConfirmedMissing, readPrerenderedPage, songBreadcrumbs } from '../lib/seo';
-import { SITE_NAME, songMeta, withSite } from '../lib/pageMeta';
+import { SITE_NAME, songMeta, songStructuredData, withSite } from '../lib/pageMeta';
 import { repeatsOriginal } from '../lib/multilingual';
+import RecordingGuide, { RecordingLinks } from '../components/RecordingGuide';
+import { recordingFor } from '../lib/recordings';
 import useSongPronunciation from '../hooks/useSongPronunciation';
 import { readingHints, pinyinAboveLevel } from '../lib/readingHints';
 import { isChinese } from '../utils/lyrics';
@@ -125,7 +127,7 @@ const SongPage = () => {
   const { slug } = useParams();
   const { user, profile } = useAuth();
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const { hash, key: locationKey } = useLocation();
   const [flashLine, setFlashLine] = useState(null);
   const [cardLine, setCardLine] = useState(null);
   const [notebookEntry, setNotebookEntry] = useState(null);
@@ -134,7 +136,8 @@ const SongPage = () => {
   const { scriptMode, toggleScript, lyricColors, setLyricColors, learnerMode, setLearnerMode } = useTheme(); 
   
   const [song, setSong] = useState(() => readPrerenderedPage('song', slug));
-  const pronunciation = useSongPronunciation(song);
+  const recording = useMemo(() => recordingFor(song), [song]);
+  const pronunciation = useSongPronunciation(song, recording);
   const [loading, setLoading] = useState(!song);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -304,20 +307,24 @@ const SongPage = () => {
 
   // Deep link (#line-14-ab12): scroll to the line once the lyrics are on screen and flash it.
   useEffect(() => {
+    setFlashLine(null);
     const parsed = parseLineHash(hash);
-    if (!parsed || !song?.lyrics_chinese) return;
-    const found = resolveLine(song.lyrics_chinese.split('\n'), parsed);
+    if (!parsed || song?.slug !== slug || !songLyrics || pronunciation.loading) return;
+    const found = resolveLine(songLyrics.split('\n'), parsed);
     if (!found) return;
     let timer;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(lineElementId(found.index))?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      const target = document.getElementById(lineElementId(found.index));
+      if (!target) return;
+      if (found.exact) target.querySelector('[role="button"]')?.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       // An inexact match (the line was edited) scrolls near it but never highlights a guess.
       if (!found.exact) return;
       setFlashLine(found.index);
       timer = setTimeout(() => setFlashLine(null), 2800);
     });
     return () => { window.cancelAnimationFrame(frame); clearTimeout(timer); };
-  }, [hash, song?.lyrics_chinese, song?.slug]);
+  }, [hash, locationKey, songLyrics, song?.slug, slug, pronunciation.loading]);
 
   const updateSize = (type, increment) => {
     setFontSettings(prev => {
@@ -389,7 +396,8 @@ const SongPage = () => {
   // Same text as the prerendered hero (scripts/prerender.cjs songHero), so both render at one size.
   const { displayTitle, primaryArtist, displayArtist, showSecondaryArtist, heroArtists } = songHeading(song, scriptMode);
   const heroCover = coverSrc(song.cover_url, 320);
-  const seo = songMeta(song); // same templates as the prerender, so head tags agree
+  const releaseYear = recording?.year ?? song.year;
+  const seo = songMeta(song, recording); // same templates as the prerender, so head tags agree
 
 
   return (
@@ -407,17 +415,7 @@ const SongPage = () => {
         <meta property="og:type" content="music.song" />
         <meta property="og:url" content={`${site.origin}/song/${song.slug}`} />
         <meta name="twitter:card" content="summary_large_image" />
-        <script type="application/ld+json">{JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'MusicComposition',
-          name: song.title_zh || song.title_en,
-          alternativeHeadline: song.title_en || undefined,
-          inLanguage: 'zh',
-          url: `${site.origin}/song/${song.slug}`,
-          image: song.cover_url || undefined,
-          datePublished: song.year ? String(song.year) : undefined,
-          composer: primaryArtist !== 'Unknown' ? { '@type': 'MusicGroup', name: primaryArtist } : undefined,
-        })}</script>
+        <script type="application/ld+json">{JSON.stringify(songStructuredData(song, site.origin, recording))}</script>
         <script type="application/ld+json">{JSON.stringify(songBreadcrumbs(song, site.origin))}</script>
       </Helmet>
 
@@ -432,18 +430,18 @@ const SongPage = () => {
         ) : (
           <div className="absolute inset-0 bg-slate-900" />
         )}
-        <div className="relative z-20 px-6 py-8 md:py-12 w-full max-w-5xl mx-auto flex items-center gap-5 md:gap-8">
+        <div className="relative z-20 px-4 py-4 sm:px-6 sm:py-8 md:py-12 w-full max-w-5xl mx-auto flex items-center gap-4 md:gap-8">
           {song.cover_url && !coverFailed ? (
-            <img src={heroCover} className="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10" alt={`Album cover for ${displayTitle} by ${primaryArtist}`} onError={() => setCoverFailed(true)} />
+            <img src={heroCover} className="w-16 h-16 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10" alt={`Album cover for ${displayTitle} by ${primaryArtist}`} onError={() => setCoverFailed(true)} />
           ) : (
-            <div className="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
+            <div className="w-16 h-16 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">
               <Music className="w-16 h-16 text-slate-600" />
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="text-3xl md:text-5xl font-black mb-2 tracking-tight text-white">{displayTitle}</h1>
+            <h1 className="text-2xl sm:text-3xl md:text-5xl font-black mb-1 sm:mb-2 tracking-tight text-white [overflow-wrap:anywhere]">{displayTitle}</h1>
             {song.title_en && song.title_en !== song.title_zh && (
-              <p className="text-base sm:text-xl text-slate-400 font-medium mb-3 italic">{song.title_en}</p>
+              <p className="text-sm sm:text-xl text-slate-400 font-medium mb-1 sm:mb-3 italic">{song.title_en}</p>
             )}
             <p className="text-base sm:text-xl font-medium">
               {heroArtists.map((artist, i, arr) => (
@@ -467,17 +465,18 @@ const SongPage = () => {
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-10 relative">
+      {recording && <RecordingGuide key={song.slug} recording={recording} pronunciation={pronunciation} scriptMode={scriptMode} />}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 mt-2 sm:mt-6 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-10 relative">
         
         {/* LYRICS COLUMN */}
         <div className="order-2 lg:order-1 lg:col-span-2 min-w-0 space-y-4">
            
            {/* Controls Header */}
-           <div className="flex flex-wrap justify-between items-center gap-2 mb-4 relative z-50">
-             <h2 className="text-xl font-bold text-slate-500 dark:text-slate-400 flex items-center gap-2">
+           <div className="flex flex-wrap justify-between items-center gap-1 sm:gap-2 mb-2 sm:mb-4 relative z-50">
+             <h2 className="sr-only sm:not-sr-only sm:flex text-xl font-bold text-slate-500 dark:text-slate-400 items-center gap-2">
               <Music className="w-5 h-5" /> Lyrics
              </h2>
-             <div className="flex flex-wrap gap-2 items-center">
+             <div className="flex flex-wrap w-full sm:w-auto gap-1 sm:gap-3 items-center justify-between">
                  
                  {/* SETTINGS DROPDOWN */}
                  <div ref={settingsRef}>
@@ -503,7 +502,7 @@ const SongPage = () => {
                     
                     <AnimatePresence>
                     {showSettings && (
-                      <M.div initial={{ opacity: 0, y: -8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: .97 }} transition={{ type: 'spring', duration: .25, bounce: .15 }} style={{ transformOrigin: 'top right' }} id="lyric-appearance" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setShowSettings(false); settingsRef.current?.querySelector('button')?.focus(); } }} className="fixed right-4 top-20 sm:absolute sm:right-0 sm:top-full mt-3 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-4 w-80 max-w-[calc(100vw-2rem)] sm:max-w-full max-h-[calc(100dvh-7rem)] sm:max-h-[70dvh] overflow-y-auto">
+                      <M.div initial={{ opacity: 0, y: -8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: .97 }} transition={{ type: 'spring', duration: .25, bounce: .15 }} style={{ transformOrigin: 'top right' }} id="lyric-appearance" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setShowSettings(false); settingsRef.current?.querySelector('button')?.focus(); } }} className="fixed z-10 right-4 top-20 sm:absolute sm:right-0 sm:top-full mt-3 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-4 w-80 max-w-[calc(100vw-2rem)] sm:max-w-full max-h-[calc(100dvh-7rem)] sm:max-h-[70dvh] overflow-y-auto">
                           
                           <div className="-mt-2 -mr-2 mb-2 flex items-center justify-between">
                             <p className="text-sm font-bold text-white">Appearance</p>
@@ -542,7 +541,7 @@ const SongPage = () => {
                             <option value="pinyin">Mandarin pinyin</option>
                             <option value="jyutping">Cantonese Jyutping</option>
                           </select>
-                          {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="text-xs text-slate-400 mt-2">Tone numbers 1–6. Readings are automatic, so check them against the recording.</p>}
+                          {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="text-xs text-slate-400 mt-2">Tone numbers 1–6. {recording?.checks.length ? 'Selected phrases have been checked. Other readings are automatic.' : 'Readings are automatic, so check them against the recording.'}</p>}
                           <div className="h-px bg-slate-800 my-4" />
 
                           {/* SIZE CONTROLS */}
@@ -598,7 +597,7 @@ const SongPage = () => {
                  </div>
 
                  <SaveSongButton song={song} />
-                 <SelectionLookup pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={learnerMode ? (term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || '')) : undefined} />
+                 <SelectionLookup checkedReadings={recording?.checked} pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={learnerMode ? (term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || '')) : undefined} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
                  {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
                    <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary">Karaoke</Link>
@@ -631,9 +630,9 @@ const SongPage = () => {
            {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
            {pronunciation.error && <div role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-rose-300"><p>Couldn’t load Jyutping.</p><button type="button" onClick={() => pronunciation.choose('pinyin')} className="min-h-11 text-primary hover:underline">Use Mandarin pinyin</button></div>}
            {learnerMode && (!hints.pinyin || !hints.english || hints.pinyinAbove > 0) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
-           <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
+           <p className="sr-only sm:not-sr-only text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}
-           <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
+           <div className="space-y-1 sm:space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
             {(() => {
               const effective = effectiveEnglish;
               return lines.map((_, index) => {
@@ -643,32 +642,41 @@ const SongPage = () => {
 
               if (!line.trim() && !activeTranslation.trim()) return <div key={index} className="h-6"></div>;
 
+              const section = recording?.sections.find(item => item.index === index);
               return (
-                <div key={index} id={lineElementId(index)} data-lyric-index={index} className={`group/line relative scroll-mt-24 rounded-xl transition-shadow duration-700 ${flashLine === index ? 'ring-2 ring-primary shadow-[0_0_0_6px_rgb(var(--color-primary-rgb)/0.15)]' : ''}`}>
-                  <LyricLine
-                    index={index}
-                    originalText={line}
-                    pinyin={py}
-                    characterPronunciation={pronunciation.syllables?.[index] ?? (pronunciation.mode === 'jyutping' ? [] : undefined)}
-                    translatedText={activeTranslation}
-                    isActive={selectedLine === index}
-                    fontSettings={fontSettings}
-                    showPinyin={(hints.pinyin || revealedLines.has(index)) && !pronunciation.loading && !pronunciation.error}
-                    showEnglish={hints.english || revealedLines.has(index)}
-                    pinyinFor={revealedLines.has(index) ? undefined : pinyinFor}
-                    lyricColors={lyricColors}
-                    onClick={handleLineClick}
-                  />
-                  {learnerMode && (((!hints.pinyin || pinyinFor) && [...line].some(char => isChinese(char) && !(hints.pinyin && pinyinFor(char)))) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
-                    <button type="button" aria-label={`${revealedLines.has(index) ? 'Hide' : 'Reveal'} hints for line ${index + 1}`} aria-expanded={revealedLines.has(index)}
-                      onClick={() => { trackFeature('reveal_hints'); setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; }); }}
-                      className="ml-4 min-h-11 px-2 text-xs text-slate-400 hover:text-primary">
-                      {revealedLines.has(index) ? 'Hide hints' : 'Reveal hints'}
-                    </button>
+                <div key={index} id={lineElementId(index)} data-lyric-index={index} className={`group/line relative scroll-mt-3 rounded-xl transition-shadow duration-700 ${flashLine === index ? 'ring-2 ring-primary has-[:focus-visible]:ring-0 shadow-[0_0_0_6px_rgb(var(--color-primary-rgb)/0.15)]' : ''}`}>
+                  {section && (
+                    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-t border-slate-800 px-2 text-sm font-semibold text-slate-300">
+                      <h3>{section.label}</h3>
+                      <RecordingLinks recording={recording} section={section.label} scriptMode={scriptMode} />
+                    </div>
                   )}
-                  <LineActions pronunciationLabel={pronunciation.label} index={index} canonicalLines={canonicalLines}
-                    line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
-                    onCard={setCardLine} onNotebook={learnerMode ? lineIndex => setNotebookEntry(noteFromLine(song, lineIndex, undefined, effectiveEnglish[lineIndex], pinyinLines[lineIndex] || '')) : undefined} />
+                  <div className="relative">
+                    <LyricLine
+                      index={index}
+                      originalText={line}
+                      pinyin={py}
+                      characterPronunciation={pronunciation.syllables?.[index] ?? (pronunciation.mode === 'jyutping' ? [] : undefined)}
+                      translatedText={activeTranslation}
+                      isActive={selectedLine === index}
+                      fontSettings={fontSettings}
+                      showPinyin={(hints.pinyin || revealedLines.has(index)) && !pronunciation.loading && !pronunciation.error}
+                      showEnglish={hints.english || revealedLines.has(index)}
+                      pinyinFor={revealedLines.has(index) ? undefined : pinyinFor}
+                      lyricColors={lyricColors}
+                      onClick={handleLineClick}
+                    />
+                    {learnerMode && (((!hints.pinyin || pinyinFor) && [...line].some(char => isChinese(char) && !(hints.pinyin && pinyinFor(char)))) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
+                      <button type="button" aria-label={`${revealedLines.has(index) ? 'Hide' : 'Reveal'} hints for line ${index + 1}`} aria-expanded={revealedLines.has(index)}
+                        onClick={() => { trackFeature('reveal_hints'); setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; }); }}
+                        className="ml-4 min-h-11 px-2 text-xs text-slate-400 hover:text-primary">
+                        {revealedLines.has(index) ? 'Hide hints' : 'Reveal hints'}
+                      </button>
+                    )}
+                    <LineActions pronunciationLabel={pronunciation.label} index={index} canonicalLines={canonicalLines}
+                      line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
+                      onCard={setCardLine} onNotebook={learnerMode ? lineIndex => setNotebookEntry(noteFromLine(song, lineIndex, undefined, effectiveEnglish[lineIndex], pinyinLines[lineIndex] || '')) : undefined} />
+                  </div>
                 </div>
               );
             });
@@ -711,10 +719,10 @@ const SongPage = () => {
                      <span>Added</span>
                      <span className="text-slate-300">{new Date(song.created_at).toLocaleDateString()}</span>
                    </div>
-                   {song.year && (
+                   {releaseYear && (
                      <div className="flex justify-between text-slate-400">
                        <span>Released</span>
-                       <span className="text-slate-300">{song.year}</span>
+                       <span className="text-slate-300">{releaseYear}</span>
                      </div>
                    )}
                    {song.source !== 'import' && (

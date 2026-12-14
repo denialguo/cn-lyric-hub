@@ -8,6 +8,7 @@
     "build": "node scripts/fetch-font.cjs && node scripts/generate-sitemap.cjs && vite build && node scripts/prerender.cjs && node scripts/check-seo-origin.cjs",
     "lint": "eslint .",
     "preview": "vite preview",
+    "preview:pilot": "node scripts/preview-pilot.mjs",
     "test": "node --test src/**/*.test.* scripts/*.test.*",
     "test:browser": "node --test tests/*.browser.test.mjs",
     "verify:rls": "node scripts/verify-rls.cjs",

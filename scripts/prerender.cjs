@@ -31,6 +31,8 @@ require('dotenv').config();
 const { origin: DOMAIN } = require('../src/lib/site.json');
 // Titles/descriptions are shared with the React pages (Node >=20.19 can require ESM).
 const meta = require('../src/lib/pageMeta.js');
+const { recordingFor } = require('../src/lib/recordings.js');
+const { jyutpingLines } = require('../src/utils/jyutping.js');
 const { repeatsOriginal } = require('../src/lib/multilingual.js');
 const { pickTrending, resolveCurated } = require('../src/lib/trending.js');
 const { rankPopular, collaborators } = require('../src/lib/artistHub.js');
@@ -162,13 +164,13 @@ function songHero(song) {
     (cover
       ? `<img src="${cover}" class="absolute inset-0 w-full h-full object-cover opacity-30 blur-xl scale-110" alt="" decoding="async" fetchpriority="high">`
       : `<div class="absolute inset-0 bg-slate-900"></div>`) +
-    `<div class="relative z-20 px-6 py-8 md:py-12 w-full max-w-5xl mx-auto flex items-center gap-5 md:gap-8">` +
+    `<div class="relative z-20 px-4 py-4 sm:px-6 sm:py-8 md:py-12 w-full max-w-5xl mx-auto flex items-center gap-4 md:gap-8">` +
     (cover
-      ? `<img src="${cover}" class="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10" alt="${esc(`Album cover for ${displayTitle} by ${primaryArtist}`)}">`
-      : `<div class="w-24 h-24 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">${MUSIC_ICON}</div>`) +
+      ? `<img src="${cover}" class="w-16 h-16 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10" alt="${esc(`Album cover for ${displayTitle} by ${primaryArtist}`)}">`
+      : `<div class="w-16 h-16 sm:w-40 sm:h-40 shrink-0 rounded-xl shadow-2xl border border-white/10 bg-gradient-to-br from-slate-800 to-slate-900 flex items-center justify-center">${MUSIC_ICON}</div>`) +
     `<div class="min-w-0 flex-1">` +
-    `<h1 class="text-3xl md:text-5xl font-black mb-2 tracking-tight text-white">${esc(displayTitle)}</h1>` +
-    (song.title_en && song.title_en !== song.title_zh ? `<p class="text-base sm:text-xl text-slate-400 font-medium mb-3 italic">${esc(song.title_en)}</p>` : '') +
+    `<h1 class="text-2xl sm:text-3xl md:text-5xl font-black mb-1 sm:mb-2 tracking-tight text-white [overflow-wrap:anywhere]">${esc(displayTitle)}</h1>` +
+    (song.title_en && song.title_en !== song.title_zh ? `<p class="text-sm sm:text-xl text-slate-400 font-medium mb-1 sm:mb-3 italic">${esc(song.title_en)}</p>` : '') +
     `<p class="text-base sm:text-xl font-medium">${artists}` +
     (showSecondaryArtist ? `<span class="text-slate-300 text-sm ml-2">${esc(displayArtist)}</span>` : '') +
     `</p></div></div></div>`
@@ -207,7 +209,25 @@ async function titleMeanings(songs, load) {
   return out;
 }
 
-function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
+function recordingGuide(recording) {
+  if (!recording) return '';
+  const { language, year, version, note, sources, links, sections, inferred } = recording;
+  return '<section aria-label="Recording" class="mx-auto max-w-5xl px-4 sm:px-6">' +
+    '<details><summary class="flex items-center min-h-11 text-sm text-slate-300">' +
+    `${inferred ? 'Likely ' : ''}${esc(language)} · ${year}<span class="ml-auto text-xs text-slate-400">Recording notes</span></summary>` +
+    `<p>${esc(version)}</p><p>${esc(note)}</p>` +
+    links.map(link => `<a href="${esc(link.href)}">${esc(link.relation)} · ${esc(link.title)}</a>`).join(' ') +
+    `<p>${esc(recording.readingNote)}</p>` +
+    (recording.checks.length ? '<details><summary>Checked Jyutping</summary><dl>' +
+      recording.checks.map(([phrase, reading]) => `<dt lang="yue">${esc(phrase)}</dt><dd>${esc(reading)}</dd>`).join('') +
+      '</dl></details>' : '') +
+    Object.entries(sources).map(([name, url]) => `<a href="${esc(url)}">${esc(name)}</a>`).join(' · ') +
+    '</details><nav aria-label="Lyric sections" class="flex flex-wrap items-center gap-x-4">' +
+    sections.map(section => `<a class="inline-flex min-h-11 items-center text-sm text-primary" href="${section.hash}">${esc(section.label)}</a>`).join('') +
+    '</nav></section>';
+}
+
+function songBody(song, chineseLines, pinyinLines, englishLines, related = {}, recording) {
 
   const videoId = youtubeId(song.youtube_url);
   const lines = [];
@@ -217,10 +237,14 @@ function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
     const py = (pinyinLines[i] || '').trim();
     const en = (englishLines[i] || '').trim();
     if (!zh && !en) continue;
+    const section = recording?.sections.find(item => item.index === i);
     lines.push(
+      (section ? `<h2 id="${section.hash.slice(1)}">${esc(section.label)}</h2>` : '') +
+      (section ? recording.links.filter(link => link.section === section.label).map(link =>
+        `<a class="inline-flex items-center min-h-11 text-primary" href="${esc(link.href)}">${esc(link.relation)} · ${esc(link.title)}</a>`).join('') : '') +
       `<div class="p-4">` +
         (zh ? `<p class="text-2xl font-medium text-slate-200">${esc(zh)}</p>` : '') +
-        (py ? `<p class="text-xs text-slate-500">${esc(py)}</p>` : '') +
+        (py && !repeatsOriginal(zh, py) ? `<p class="text-sm text-slate-400">${esc(py)}</p>` : '') +
         // No "translation unavailable" filler — an absent translation renders nothing.
         (en && !repeatsOriginal(zh, en) ? `<p class="text-sm text-slate-400">${esc(en)}</p>` : '') +
         `</div>`
@@ -231,12 +255,12 @@ function songBody(song, chineseLines, pinyinLines, englishLines, related = {}) {
     `<div class="min-h-screen bg-slate-950 text-white">` +
     // Holds the hero where it sits under the app's 64px navbar, so it doesn't jump on mount.
     `<div class="border-b border-white/5" aria-hidden="true"><div class="h-16"></div></div>` +
-    songHero(song) +
+    songHero(song) + recordingGuide(recording) +
     (videoId
       // Same grid as SongPage so the poster lands where React draws it; lyrics sit in its column.
-      ? `<div class="max-w-5xl mx-auto px-4 sm:px-6 mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-10 relative"><main class="order-2 lg:order-1 lg:col-span-2 min-w-0 pb-12">`
+      ? `<div class="max-w-5xl mx-auto px-4 sm:px-6 mt-2 sm:mt-6 grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-10 relative"><main class="order-2 lg:order-1 lg:col-span-2 min-w-0 pb-12">`
       : `<main class="max-w-5xl mx-auto px-6 py-12">`) +
-    (song.year ? `<p class="text-sm text-slate-500 mb-6">Released ${esc(song.year)}</p>` : '') +
+    (!recording && song.year ? `<p class="text-sm text-slate-500 mb-6">Released ${esc(song.year)}</p>` : '') +
     `<div class="space-y-4">${lines.join('')}</div>` +
     // overflow-wrap: long source URLs in bios/credits otherwise force horizontal scroll on mobile.
     (song.bio ? `<section class="mt-16"><h2 class="text-xl font-bold mb-4">About This Song</h2><p class="text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">${esc(song.bio)}</p></section>` : '') +
@@ -253,14 +277,16 @@ const { hasTranslation } = meta;
 
 function songPage(template, song, related) {
   const chineseLines = (song.lyrics_chinese || '').split('\n');
-  const pinyinLines = (song.lyrics_pinyin || '').split('\n');
+  const recording = recordingFor(song);
+  const pinyinLines = recording?.mode === 'jyutping'
+    ? jyutpingLines(song.lyrics_chinese, require('to-jyutping').getJyutpingList, recording.checked).map(line => line.text)
+    : (song.lyrics_pinyin || '').split('\n');
   const englishLines = (song.lyrics_english || '').split('\n');
 
-  const { artist } = meta.songNames(song);
   const canonical = `${DOMAIN}/song/${song.slug}`;
   // Unique, non-boilerplate description — this is what stops Google collapsing
   // the whole catalogue into one page.
-  const { title, description } = meta.songMeta(song);
+  const { title, description } = meta.songMeta(song, recording);
 
   return render(template, {
     title,
@@ -269,20 +295,10 @@ function songPage(template, song, related) {
     ogImage: song.cover_url || `${DOMAIN}/logo.png`,
     ogType: 'music.song',
     structuredData: [
-      {
-        '@context': 'https://schema.org',
-        '@type': 'MusicComposition',
-        name: song.title_zh || song.title_en,
-        alternativeHeadline: song.title_en || undefined,
-        inLanguage: 'zh',
-        url: canonical,
-        image: song.cover_url || undefined,
-        datePublished: song.year ? String(song.year) : undefined,
-        composer: artist !== 'Unknown' ? { '@type': 'MusicGroup', name: artist } : undefined,
-      },
+      meta.songStructuredData(song, DOMAIN, recording),
       songBreadcrumbs(song, DOMAIN),
     ],
-    body: songBody(song, chineseLines, pinyinLines, englishLines, related),
+    body: songBody(song, chineseLines, pinyinLines, englishLines, related, recording),
     pageData: { type: 'song', key: song.slug, data: song },
   });
 }

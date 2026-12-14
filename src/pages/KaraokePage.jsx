@@ -5,6 +5,8 @@ import { Play, Pause, Minus, Plus, AlignCenter, AlignLeft, LayoutPanelLeft, Maxi
 import { sify, tify } from 'chinese-conv';
 import Navbar from '../components/Navbar';
 import LyricLine from '../components/LyricLine';
+import { recordingFor } from '../lib/recordings';
+import useSongPronunciation from '../hooks/useSongPronunciation';
 import TimingTools from '../components/TimingTools';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
@@ -91,6 +93,8 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
     return () => { cancelled = true; };
   }, [slug, localReview]);
 
+  const recording = useMemo(() => recordingFor(song), [song]);
+  const pronunciation = useSongPronunciation(song, recording);
   const canonical = useMemo(() => (song?.lyrics_chinese || '').split('\n'), [song]);
   const videoId = youtubeId(song?.youtube_url);
   const canEdit = Boolean(localReview) || isAdmin(user, profile) || import.meta.env.DEV;
@@ -256,7 +260,7 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
 
   const convert = text => scriptMode === 'traditional' ? tify(text) : sify(text);
   const zhLines = convert(song.lyrics_chinese || '').split('\n');
-  const pyLines = (song.lyrics_pinyin || '').split('\n');
+  const pyLines = pronunciation.lines;
   const enLines = (song.lyrics_english || '').split('\n');
   const count = Math.max(zhLines.length, pyLines.length, enLines.length);
   const centered = prefs.align === 'center';
@@ -282,7 +286,7 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
 
         <div role="group" aria-label="Karaoke display" className="flex flex-wrap gap-2 mb-4">
           <button type="button" aria-pressed={prefs.hanzi} onClick={() => setPref('hanzi', !prefs.hanzi)} className={toggleClass(prefs.hanzi)}>Original</button>
-          <button type="button" aria-pressed={prefs.pinyin && prefs.hanzi} disabled={!prefs.hanzi} onClick={() => setPref('pinyin', !prefs.pinyin)} className={`${toggleClass(prefs.pinyin && prefs.hanzi)} disabled:opacity-40`}>Pinyin</button>
+          <button type="button" aria-pressed={prefs.pinyin && prefs.hanzi} disabled={!prefs.hanzi} onClick={() => setPref('pinyin', !prefs.pinyin)} className={`${toggleClass(prefs.pinyin && prefs.hanzi)} disabled:opacity-40`}>{pronunciation.mode === 'jyutping' ? 'Jyutping' : 'Pinyin'}</button>
           <button type="button" aria-pressed={prefs.english} onClick={() => setPref('english', !prefs.english)} className={toggleClass(prefs.english)}>English</button>
           <span className="inline-flex items-center rounded-full border border-slate-700">
             <button type="button" onClick={() => adjustSize(-1)} aria-label="Smaller text" className="min-h-11 min-w-11 inline-flex items-center justify-center text-slate-400 hover:text-white"><Minus size={14} /></button>
@@ -318,12 +322,13 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
             )}
           </div>
 
+          {pronunciation.error && <p role="alert">Couldn’t load Jyutping. <button className="min-h-11 text-primary" onClick={() => pronunciation.choose('pinyin')}>Use Mandarin pinyin</button></p>}
           <div
             ref={listRef}
             onWheel={() => { lastManualScroll.current = Date.now(); }}
             onTouchMove={() => { lastManualScroll.current = Date.now(); }}
             data-lyric-font={fontSettings.family}
-            data-pinyin-room={fontSettings.roomy ? 'true' : undefined}
+            data-pinyin-room={(fontSettings.roomy ?? pronunciation.mode === 'jyutping') ? 'true' : undefined}
             style={{ '--pinyin-room': `${Number.isFinite(fontSettings.roomAmount) ? fontSettings.roomAmount : 0.45}em` }}
             className={`${focus ? 'max-w-3xl mx-auto w-full' : 'lg:col-span-3 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto'} ${centered ? 'text-center [&>div>div]:justify-center' : ''} space-y-2 min-w-0 pb-[40vh]`}
           >
@@ -339,6 +344,7 @@ export default function KaraokePage({ localReview = null, onLocalVerify, onLocal
                     index={i}
                     originalText={prefs.hanzi ? line : ''}
                     pinyin={pyLines[i] || ''}
+                    characterPronunciation={pronunciation.syllables?.[i] ?? (pronunciation.mode === 'jyutping' ? [] : undefined)}
                     translatedText={english}
                     isActive={active === i}
                     fontSettings={lineFont}

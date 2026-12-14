@@ -15,6 +15,12 @@ const song = {
   lyrics_chinese: '你问我爱你有多深\n月亮代表我的心', lyrics_pinyin: 'nǐ wèn wǒ ài nǐ yǒu duō shēn\nyuè liàng dài biǎo wǒ de xīn',
   lyrics_english: 'You ask how deeply I love you\nThe moon represents my heart',
 };
+const mixed = {
+  ...song, slug: 'the-weeknd-hong-kong', id: 1866, youtube_url: '',
+  lyrics_chinese: ['There was something in the air', '那次季候風 吹得那樣空', '…', '那次季候風 吹得那樣空', ...Array(24).fill('…')].join('\n'),
+  lyrics_pinyin: '\nnà cì jì hòu fēng chuī de nà yàng kōng\n\nnà cì jì hòu fēng chuī de nà yàng kōng',
+  lyrics_english: '',
+};
 const JS_DELAY = 1500;
 
 test('a song video poster paints from the prerendered HTML in the same box React uses', { timeout: 180_000 }, async t => {
@@ -33,6 +39,7 @@ test('a song video poster paints from the prerendered HTML in the same box React
   await mkdir(path.join(outDir, 'song'));
   await writeFile(path.join(outDir, `song/${song.slug}.html`), prerender.songPage(template, song));
   await writeFile(path.join(outDir, 'song/no-video.html'), prerender.songPage(template, { ...song, slug: 'no-video', youtube_url: '' }));
+  await writeFile(path.join(outDir, 'song/' + mixed.slug + '.html'), prerender.songPage(template, mixed));
   server = await preview({ logLevel: 'silent', build: { outDir }, preview: { host: '127.0.0.1', port: 0 } });
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const poster = await readFile('public/logo.png');
@@ -63,7 +70,7 @@ test('a song video poster paints from the prerendered HTML in the same box React
         ` });
       }
       if (url.hostname !== HOST) return route.abort();
-      if (url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: song });
+      if (url.pathname.endsWith('/songs') && url.searchParams.has('slug')) return route.fulfill({ json: url.searchParams.get('slug').includes(mixed.slug) ? mixed : song });
       return route.fulfill({ json: [] });
     });
     return { context, page: await context.newPage(), posterRequests, apiRequests };
@@ -73,6 +80,41 @@ test('a song video poster paints from the prerendered HTML in the same box React
   const box = page => page.locator('img[src*="i.ytimg.com"]').evaluate(node => {
     const { width, height, top, left } = node.getBoundingClientRect();
     return [width, height, top, left].map(Math.round);
+  });
+
+  await t.test('mobile sample links, keyboard focus and per-song overrides survive hydration', async () => {
+    const still = await open({ width: 320, javaScriptEnabled: false });
+    const live = await open({ width: 320 });
+    const url = origin + '/song/' + mixed.slug;
+    try {
+      await still.page.goto(url);
+      assert.match(await still.page.locator('body').innerText(), /gwai3 hau6 fung1/);
+      assert.equal(await still.page.locator('[id="line-4-a83c8b-2-2"]').count(), 1);
+      const { page } = live;
+      await page.goto(url);
+      await page.locator('#line-2 rt').filter({ hasText: 'gwai3' }).waitFor();
+      assert.equal(await page.locator('#line-1 rt').count(), 0);
+      await page.getByText('Recording notes', { exact: true }).click();
+      await page.getByText('Checked Jyutping', { exact: true }).click();
+      assert.equal(await page.locator('[aria-label="Recording"] dd').innerText(), 'gwai3 hau6 fung1');
+      await page.getByText('Recording notes', { exact: true }).click();
+      assert.equal(await page.locator('#line-2 a').getAttribute('href'), '/song/faye-wong-monsoon#line-10-806baf');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.getByRole('link', { name: 'Final chorus' }).press('Enter');
+      await page.waitForSelector('#line-4 [role="button"]:focus');
+      assert.ok(page.url().endsWith('#line-4-a83c8b-2-2'));
+      await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+      await page.locator('#lyric-pronunciation').selectOption('pinyin');
+      await page.getByRole('button', { name: 'Close appearance' }).click();
+      await page.reload();
+      await page.locator('#line-2 rt').filter({ hasText: 'jì' }).waitFor();
+      await page.getByRole('button', { name: 'Restore Cantonese Jyutping' }).click();
+      await page.locator('#line-2 rt').filter({ hasText: 'gwai3' }).waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('song-pronunciation:the-weeknd-hong-kong')), null);
+    } finally {
+      await still.context.close();
+      await live.context.close();
+    }
   });
 
   for (const width of [1280, 390, 320]) {

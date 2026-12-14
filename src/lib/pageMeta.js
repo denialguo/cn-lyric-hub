@@ -48,7 +48,25 @@ export function hasTranslation(song) {
 // Approximate display width: Han and other wide glyphs use two Latin character cells.
 export const metaWidth = text => Array.from(text).reduce((n, char) => n + (char.codePointAt(0) > 0x2ff ? 2 : 1), 0);
 
-export function songMeta(song) {
+export function songStructuredData(song, origin, recording) {
+  const { title, artist } = songNames(song);
+  const year = recording?.year ?? song.year;
+  return {
+    '@context': 'https://schema.org',
+    '@type': recording ? 'MusicRecording' : 'MusicComposition',
+    name: title,
+    alternativeHeadline: song.title_en || undefined,
+    inLanguage: recording && !recording.inferred ? recording.languages : 'zh',
+    url: `${origin}/song/${song.slug}`,
+    image: song.cover_url || undefined,
+    datePublished: year ? String(year) : undefined,
+    ...(recording
+      ? { byArtist: artist.split(',').map(name => ({ '@type': 'MusicGroup', name: name.trim() })) }
+      : { composer: artist !== 'Unknown' ? { '@type': 'MusicGroup', name: artist } : undefined }),
+  };
+}
+
+export function songMeta(song, recording) {
   const { title, artist } = songNames(song);
   const translated = hasTranslation(song);
   // These existing catalogue entries share a title and artist; preserve their URLs and content.
@@ -58,14 +76,15 @@ export function songMeta(song) {
     'teresa-teng-yue-liang-dai-biao-wo-de-xin-1212': '2000',
   }[song.slug];
   const identity = `${title}${edition ? ` (${edition})` : ''} — ${artist}`;
+  const reading = recording?.mode === 'jyutping' ? 'Jyutping' : 'Pinyin';
   const titles = [
-    `${identity} | Lyrics & Pinyin | ${SITE_NAME}`,
-    `${identity} | Lyrics & Pinyin`,
+    `${identity} | Lyrics & ${reading} | ${SITE_NAME}`,
+    `${identity} | Lyrics & ${reading}`,
     `${identity} | Lyrics`,
   ];
   // Keep the complete title and artist even when identity alone exceeds the guideline.
   const documentTitle = titles.find(value => Array.from(value).length <= 60 && metaWidth(value) <= 68) || titles.at(-1);
-  const intro = `Read ${title}${edition ? ` (${edition})` : ''} by ${artist} with pinyin${translated ? ' and English translation' : ''}.`;
+  const intro = `Read ${title}${edition ? ` (${edition})` : ''} by ${artist} with ${reading === 'Jyutping' ? 'Cantonese Jyutping' : 'pinyin'}${translated ? ' and English translation' : ''}.`;
   const descriptions = [
     `${intro} Follow the original lyrics in Simplified or Traditional Chinese on ${SITE_NAME}.`,
     `${intro} Follow the original lyrics in Simplified or Traditional Chinese.`,

@@ -252,9 +252,9 @@ test('song pages paint the hero (the LCP) from the initial HTML, matching SongPa
 
   const withCover = hero(songPage(template, { slug: 'a', title_zh: '聽海', title_en: 'Listen to the Sea', artist_en: 'A-Mei, Unknown', artist_zh: '張惠妹', cover_url: cover }));
   assert.match(withCover, new RegExp(`<img src="${small}" class="absolute inset-0[^"]*" alt="" decoding="async" fetchpriority="high">`));
-  assert.match(withCover, new RegExp(`<img src="${small}" class="w-24 h-24[^"]*" alt="Album cover for 听海 by A-Mei, Unknown">`));
+  assert.match(withCover, new RegExp(`<img src="${small}" class="w-16 h-16 sm:w-40 sm:h-40[^"]*" alt="Album cover for 听海 by A-Mei, Unknown">`));
   // Same text as SongPage's default (Simplified) render; placeholder credits are not linked.
-  assert.match(withCover, /<h1 class="text-3xl md:text-5xl[^"]*">听海<\/h1>/);
+  assert.match(withCover, /<h1 class="text-2xl sm:text-3xl md:text-5xl[^"]*">听海<\/h1>/);
   assert.match(withCover, /<a [^>]*href="\/artist\/A-Mei">A-Mei<\/a>, <\/span><span>Unknown<\/span>/);
   assert.match(withCover, /<span class="text-slate-300 text-sm ml-2">张惠妹<\/span>/);
 

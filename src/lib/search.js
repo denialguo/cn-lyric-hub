@@ -1,4 +1,5 @@
 import { sify } from 'chinese-conv';
+import { recordings } from './recordings.js';
 
 /**
  * Client-side song/artist search over a small index (titles + artists only, ~1.6k rows).
@@ -40,7 +41,9 @@ export async function buildIndex(songs, romanize = async () => '') {
   const artistCounts = new Map();
   for (const song of songs) {
     if (!song.slug) continue;
-    const titles = [song.title_zh, song.title_en].filter(Boolean);
+    const recording = recordings[song.slug];
+    const aliases = recording?.id === Number(song.id) ? recording.aliases ?? [] : [];
+    const titles = [song.title_zh, song.title_en, ...aliases].filter(Boolean);
     const artists = [song.artist_en, song.artist_zh].flatMap(value => (value || '').split(/[,，、]/)).map(name => name.trim()).filter(Boolean);
     const pinyinSource = [...titles, ...artists].filter(text => HAN.test(text));
     const pinyins = await Promise.all(pinyinSource.map(text => romanize(text)));
@@ -126,7 +129,7 @@ function scoreEntry(entry, query, fuzzy) {
 
 // What people add to a song search to say what they want, in the languages Search Console shows.
 // ponytail: fixed list from real queries; extend from Search Console, not by guessing.
-const INTENT_WORDS = new Set(['lyrics', 'lyric', 'lirik', 'lagu', 'letra', 'letras', 'paroles', 'songtext', 'pinyin',
+const INTENT_WORDS = new Set(['lyrics', 'lyric', 'lirik', 'lagu', 'letra', 'letras', 'paroles', 'songtext', 'pinyin', 'jyutping',
   'romanized', 'romanised', 'romanization', 'romanisation', 'romaji', 'latin', 'english', 'translation', 'translated',
   'translate', 'traduction', 'terjemahan', 'meaning', 'arti', 'pronounce', 'pronunciation', 'easy', 'chinese', 'mandarin',
   'cantonese', 'song', 'songs', 'mv', 'official', 'video', 'sub', 'with', 'and', 'dan', 'nya', 'in', 'by', 'feat', 'ft',
@@ -135,7 +138,7 @@ const INTENT_WORDS = new Set(['lyrics', 'lyric', 'lirik', 'lagu', 'letra', 'letr
 export const isIntentWord = word => INTENT_WORDS.has(normalize(word));
 const INTENT_HAN = /歌词|歌詞|拼音|中文|英文|翻译|翻譯|粤语|粵語|国语|國語/gu;
 // Try explicit result modifiers before broader cleanup: “Love Song lyrics” still names Love Song.
-const STRONG_MODIFIER = /(?:^|\s)(?:lyrics?|pinyin|lirik|paroles|translation|romanized|romanised|letra|가사)(?=$|\s)/giu;
+const STRONG_MODIFIER = /(?:^|\s)(?:lyrics?|pinyin|jyutping|lirik|paroles|translation|romanized|romanised|letra|가사)(?=$|\s)/giu;
 const HAN_MODIFIER = /^(?:歌词|歌詞|拼音)|(?:歌词|歌詞|拼音)$/gu;
 function withoutStrongModifiers(query) {
   return query

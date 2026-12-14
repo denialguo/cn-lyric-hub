@@ -19,9 +19,9 @@ export function SaveSongButton({ song }) {
     const result = toggleSavedSong(song);
     if (result.error) toast.error(result.error);
     else { toast.success(result.saved ? 'Saved on this browser' : 'Song removed from saved songs'); if (result.saved) trackFeature('save_song'); }
-  }} className="inline-flex min-h-11 items-center gap-2 text-xs text-slate-400 hover:text-primary">
-    {saved ? <Check size={15} aria-hidden="true" /> : <Bookmark size={15} aria-hidden="true" />}
-    {saved ? 'Saved song' : 'Save song'}
+  }} title={saved ? 'Saved song' : 'Save song'} className="inline-flex min-h-11 min-w-11 justify-center items-center gap-2 text-xs text-slate-400 hover:text-primary">
+    {saved ? <Check size={17} aria-hidden="true" /> : <Bookmark size={17} aria-hidden="true" />}
+    <span className="sr-only sm:not-sr-only">{saved ? 'Saved song' : 'Save song'}</span>
   </button>;
 }
 

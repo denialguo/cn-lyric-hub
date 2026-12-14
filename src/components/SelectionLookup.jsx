@@ -9,7 +9,7 @@ import { generatePinyin } from '../utils/lyrics';
 import { trackFeature } from '../lib/analytics';
 
 /** A typed alternative to text selection makes contextual examples usable with keyboard and touch. */
-export default function SelectionLookup({ containerSelector, onSavePhrase, pronunciationMode = 'pinyin' }) {
+export default function SelectionLookup({ containerSelector, onSavePhrase, checkedReadings, pronunciationMode = 'pinyin' }) {
   const { toast } = useToast();
   const id = useId();
   const trigger = useRef(null);
@@ -45,9 +45,9 @@ export default function SelectionLookup({ containerSelector, onSavePhrase, pronu
   useEffect(() => {
     let cancelled = false;
     setPinyin('');
-    if (phrase) (pronunciationMode === 'jyutping' ? generateJyutping(phrase).then(lines => lines[0].text) : generatePinyin(phrase)).then(value => { if (!cancelled) setPinyin(value); }).catch(() => {});
+    if (phrase) (pronunciationMode === 'jyutping' ? generateJyutping(phrase, checkedReadings).then(lines => lines[0].text) : generatePinyin(phrase)).then(value => { if (!cancelled) setPinyin(value); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [phrase, pronunciationMode]);
+  }, [phrase, pronunciationMode, checkedReadings]);
 
   const explore = selected => {
     setDraft(selected); setQuery(selected); setError('');
@@ -70,7 +70,7 @@ export default function SelectionLookup({ containerSelector, onSavePhrase, pronu
   return (
     <>
       <button ref={trigger} type="button" onClick={() => explore('')} className="inline-flex min-h-11 items-center gap-1.5 text-xs text-slate-400 hover:text-primary">
-        <Search size={14} aria-hidden="true" /> Find a phrase
+        <Search size={16} aria-hidden="true" /><span>Find<span className="sr-only sm:not-sr-only"> a phrase</span></span>
       </button>
       {phrase && (
         <div role="region" aria-label="Selected text" className="fixed bottom-20 left-1/2 z-[150] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-3 shadow-2xl">
