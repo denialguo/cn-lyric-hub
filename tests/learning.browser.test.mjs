@@ -49,6 +49,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390]) {
     await t.test(`reading recall at ${width}px: hints, accessibility, persistence and source integrity`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -100,6 +101,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390, 320]) {
     await t.test(`saved songs at ${width}px: persistence, focus containment, navigation and removal`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -164,6 +166,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390]) {
     await t.test(`phrase lookup at ${width}px: typed input, selection, retry and stable pagination`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [], offsets = [];
       let firstAttempts = 0, moreAttempts = 0, releaseMore;
@@ -253,6 +256,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390]) {
     await t.test(`multilingual search at ${width}px: complete queries, composition events and keyboard recovery`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [];
       const rows = [
@@ -319,6 +323,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390]) {
     await t.test(`topic discovery at ${width}px: song links, paging, scoped search, retries and history`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [], requests = [];
       const taggedSong = { ...song, tags: ['Friendship'] };
@@ -401,6 +406,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390]) {
     await t.test(`print study sheets at ${width}px: options, source positions, scripts and print styling`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [];
       await page.addInitScript(() => localStorage.setItem('prefs_learning-fixture', JSON.stringify({
@@ -477,6 +483,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390]) {
     await t.test(`vocabulary notebook at ${width}px: context, editing, backups, exports and concurrent edits`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -601,6 +608,7 @@ test('learning tools work with real browser input without production requests', 
 
   await t.test('an unreadable notebook stays intact and can be backed up without false success', async () => {
     const context = await browser.newContext();
+    await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
     await context.addInitScript(() => { localStorage.setItem('lyric-notebook', '{broken notebook'); localStorage.setItem('theme-mode', 'light'); });
     const page = await context.newPage();
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -637,6 +645,7 @@ test('learning tools work with real browser input without production requests', 
   for (const width of [1280, 390]) {
     await t.test(`Cantonese pronunciation at ${width}px: lazy loading, alignment and reusable study actions`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       await context.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedText = text; } } }));
       const page = await context.newPage();
       const writes = [], errors = [], dictionary = [];
@@ -653,11 +662,12 @@ test('learning tools work with real browser input without production requests', 
       try {
         await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
         const snapshot = await page.locator('#prerender-data').textContent();
-        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
         const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
         assert.equal(await mode.inputValue(), 'pinyin');
         assert.deepEqual(dictionary, [], 'Mandarin reading does not download the Cantonese dictionary');
         await mode.selectOption('jyutping');
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
         await page.locator('#line-1 rt').filter({ hasText: 'haang4' }).waitFor();
         assert.deepEqual(await page.locator('#line-1 rt').allTextContents(), ['haang4', 'gaai1', 'ngan4', 'hong4', 'jam1', 'ngok6']);
         assert.equal(dictionary.length, 1);
@@ -707,22 +717,24 @@ test('learning tools work with real browser input without production requests', 
         await page.getByRole('button', { name: 'Close line contributions', exact: true }).click();
         await page.getByRole('button', { name: 'Close line contributions', exact: true }).waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-        assert.equal(await page.getByRole('switch', { name: 'Room', exact: true }).getAttribute('aria-checked'), 'true');
+        assert.equal(await page.getByRole('switch', { name: 'Jyutping spacing', exact: true }).getAttribute('aria-checked'), 'true');
         await page.getByRole('button', { name: '简体字', exact: true }).click();
         await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
-        await page.getByRole('switch', { name: 'Room', exact: true }).waitFor({ state: 'hidden' });
+        await page.getByRole('switch', { name: 'Jyutping spacing', exact: true }).waitFor({ state: 'hidden' });
         assert.equal(await page.locator('#line-1 ruby').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent).join('')), '行街銀行音樂');
         assert.deepEqual(await page.locator('#line-1 rt').allTextContents(), ['haang4', 'gaai1', 'ngan4', 'hong4', 'jam1', 'ngok6']);
         assert.equal(await page.locator('#prerender-data').textContent(), snapshot);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         await page.screenshot({ path: path.join(tmpdir(), `cn-jyutping-${width}.png`), fullPage: true });
         await page.reload({ waitUntil: 'networkidle' });
-        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
         assert.equal(await mode.inputValue(), 'jyutping');
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
         await page.locator('#line-1 rt').filter({ hasText: 'haang4' }).waitFor();
         await page.goto(origin + '/song/' + song.slug, { waitUntil: 'networkidle' });
-        await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
+        await page.getByRole('button', { name: 'Appearance', exact: true }).click();
         assert.equal(await mode.inputValue(), 'pinyin', 'A Cantonese preference does not leak into another song');
+        await page.getByRole('button', { name: 'Close appearance', exact: true }).click();
         await page.getByRole('checkbox', { name: 'Show pinyin', exact: true }).waitFor();
         assert.deepEqual(writes, []);
         assert.deepEqual(errors, []);
@@ -732,6 +744,7 @@ test('learning tools work with real browser input without production requests', 
 
   await t.test('a late dictionary load cannot replace restored Mandarin pronunciation', async () => {
     const context = await browser.newContext();
+    await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
     const page = await context.newPage();
     let release;
     const pending = new Promise(resolve => { release = resolve; });
@@ -746,7 +759,7 @@ test('learning tools work with real browser input without production requests', 
     });
     try {
       await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
-      await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
+      await page.getByRole('button', { name: 'Appearance', exact: true }).click();
       const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
       await mode.selectOption('jyutping');
       await requestedPromise;
@@ -763,6 +776,7 @@ test('learning tools work with real browser input without production requests', 
 
   await t.test('dictionary failure leaves lyrics readable and permits returning to Mandarin', async () => {
     const context = await browser.newContext();
+    await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
     const page = await context.newPage();
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -773,9 +787,9 @@ test('learning tools work with real browser input without production requests', 
     });
     try {
       await page.goto(origin + '/song/' + cantoneseSong.slug, { waitUntil: 'networkidle' });
-      await page.locator('summary', { hasText: 'Study tools' }).locator('xpath=..').evaluate(node => { node.open = true; });
+      await page.getByRole('button', { name: 'Appearance', exact: true }).click();
       const mode = page.getByRole('combobox', { name: 'Pronunciation', exact: true });
-      await mode.selectOption('jyutping');
+      await mode.selectOption('jyutping'); // the failed chunk reloads the page, which closes the panel
       const alert = page.getByRole('alert').filter({ hasText: 'Couldn’t load Jyutping.' });
       await alert.waitFor();
       await page.waitForLoadState('networkidle');

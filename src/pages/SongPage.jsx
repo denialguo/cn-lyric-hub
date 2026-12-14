@@ -81,9 +81,9 @@ const SizeControl = ({ label, type, fontSettings, updateSize }) => (
 const ColorRow = ({ label, type, lyricColors, updateColor }) => {
   const current = lyricColors[type];
   return (
-    <div className="flex items-center justify-between gap-4 mb-3">
-      <span className="text-slate-400 text-xs font-bold uppercase tracking-wider w-16">{label}</span>
-      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+    <div className="mb-3">
+      <span className="block mb-2 text-slate-400 text-xs font-bold uppercase tracking-wider">{label}</span>
+      <div className="flex items-center justify-between">
         {colorSwatches.map(sw => {
           const isSelected = sw.hex ? current === sw.hex : current === 'default';
           return (
@@ -108,6 +108,19 @@ const ColorRow = ({ label, type, lyricColors, updateColor }) => {
   );
 };
 
+// Same row shape as SizeControl: uppercase label left, control right.
+const SwitchRow = ({ id, label, checked, onChange, title }) => (
+  <div className="flex items-center justify-between gap-4 mb-2 min-h-11">
+    <span id={id} className="text-slate-400 text-xs font-bold uppercase tracking-wider">{label}</span>
+    <button type="button" role="switch" aria-checked={checked} aria-labelledby={id} title={title} onClick={() => onChange(!checked)}
+      className="inline-flex h-11 items-center px-1">
+      <span className={`relative w-9 h-5 rounded-full transition-colors ${checked ? 'bg-primary' : 'bg-slate-700'}`}>
+        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-4' : ''}`} />
+      </span>
+    </button>
+  </div>
+);
+
 const SongPage = () => {
   const { slug } = useParams();
   const { user, profile } = useAuth();
@@ -118,7 +131,7 @@ const SongPage = () => {
   const [notebookEntry, setNotebookEntry] = useState(null);
   useEffect(() => { setNotebookEntry(null); }, [slug]);
   const [showTop, setShowTop] = useState(false);
-  const { scriptMode, toggleScript, lyricColors, setLyricColors } = useTheme(); 
+  const { scriptMode, toggleScript, lyricColors, setLyricColors, learnerMode, setLearnerMode } = useTheme(); 
   
   const [song, setSong] = useState(() => readPrerenderedPage('song', slug));
   const pronunciation = useSongPronunciation(song);
@@ -140,9 +153,9 @@ const SongPage = () => {
   // The HSK table is only fetched once someone limits pinyin by level; until then every character keeps it.
   const [charLevel, setCharLevel] = useState(null);
   useEffect(() => {
-    if (hints.pinyinAbove && !charLevel) import('../lib/readingLevel').then(module => setCharLevel(() => module.charLevel)).catch(() => {});
-  }, [hints.pinyinAbove, charLevel]);
-  const pinyinFor = useMemo(() => hints.pinyinAbove && charLevel ? pinyinAboveLevel(hints.pinyinAbove, charLevel) : undefined, [hints.pinyinAbove, charLevel]);
+    if (learnerMode && hints.pinyinAbove && !charLevel) import('../lib/readingLevel').then(module => setCharLevel(() => module.charLevel)).catch(() => {});
+  }, [learnerMode, hints.pinyinAbove, charLevel]);
+  const pinyinFor = useMemo(() => learnerMode && hints.pinyinAbove && charLevel ? pinyinAboveLevel(hints.pinyinAbove, charLevel) : undefined, [learnerMode, hints.pinyinAbove, charLevel]);
   const [showSettings, setShowSettings] = useState(false);
   const [toolsOpened, setToolsOpened] = useState(false);
   // One-time pointer to the appearance panel; most visitors never find it on their own.
@@ -515,6 +528,13 @@ const SongPage = () => {
                             <option value="mono">Monospace — typewriter</option>
                           </select>
                           <p className="text-xs text-slate-400 mt-2">Fonts vary by device; unavailable styles use a fallback.</p>
+                          <label htmlFor="lyric-pronunciation" className="text-xs text-slate-400 block mt-4 mb-2">Pronunciation</label>
+                          <select id="lyric-pronunciation" value={pronunciation.mode} onChange={event => { pronunciation.choose(event.target.value); trackFeature('pronunciation', { mode: event.target.value }); }}
+                            className="w-full min-h-11 bg-slate-950 text-slate-200 border border-slate-700 rounded-lg px-3 text-base">
+                            <option value="pinyin">Mandarin pinyin</option>
+                            <option value="jyutping">Cantonese Jyutping</option>
+                          </select>
+                          {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="text-xs text-slate-400 mt-2">Tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
                           <div className="h-px bg-slate-800 my-4" />
 
                           {/* SIZE CONTROLS */}
@@ -522,23 +542,9 @@ const SongPage = () => {
                           <SizeControl label={pronunciation.label} type="pinyin" fontSettings={fontSettings} updateSize={updateSize} />
                           <SizeControl label="Hanzi" type="zh" fontSettings={fontSettings} updateSize={updateSize} />
                           <SizeControl label="English" type="en" fontSettings={fontSettings} updateSize={updateSize} />
-                          <div className="flex items-center justify-between gap-4 mb-2">
-                            <span id="pinyin-room-label" className="text-slate-400 text-xs font-bold uppercase tracking-wider w-16">Room</span>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={roomy}
-                              aria-labelledby="pinyin-room-label"
-                              title={`Gives every ${pronunciation.label} syllable room, even if characters sit further apart`}
-                              onClick={() => setFontSettings(prev => ({ ...prev, roomy: !roomy }))}
-                              className="flex items-center gap-2 bg-slate-950 rounded-lg p-1 border border-slate-700 pr-3 min-h-11 text-slate-400 hover:text-white transition-colors"
-                            >
-                              <span className={`relative w-9 h-5 rounded-full transition-colors ${roomy ? 'bg-primary' : 'bg-slate-800'}`}>
-                                <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${roomy ? 'translate-x-4' : ''}`} />
-                              </span>
-                              <span className="text-xs">{pronunciation.label} spacing</span>
-                            </button>
-                          </div>
+                          <SwitchRow id="pinyin-room-label" label={`${pronunciation.label} spacing`} checked={roomy}
+                            title={`Gives every ${pronunciation.label} syllable room, even if characters sit further apart`}
+                            onChange={value => setFontSettings(prev => ({ ...prev, roomy: value }))} />
                           {roomy && (
                             <div className="flex items-center justify-between gap-4 mb-2">
                               <label htmlFor="pinyin-room" className="text-slate-400 text-xs font-bold uppercase tracking-wider w-16">Gap</label>
@@ -573,32 +579,32 @@ const SongPage = () => {
                                 {scriptMode === 'simplified' ? '简体字' : '繁体字'}
                               </button>
                           </div>
+                          <div className="h-px bg-slate-800 my-4" />
+                          <SwitchRow id="learner-mode-label" label="Learner tools" checked={learnerMode}
+                            title="HSK levels, word meanings, tone practice, vocabulary notebook"
+                            onChange={value => { setLearnerMode(value); if (value) trackFeature('learner_mode'); }} />
+                          <p className="text-xs text-slate-400">HSK levels, word meanings, tone practice and a vocabulary notebook.</p>
                       </M.div>
                     )}
                     </AnimatePresence>
                  </div>
 
                  <SaveSongButton song={song} />
-                 <SelectionLookup pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={(term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || ''))} />
+                 <SelectionLookup pronunciationMode={pronunciation.mode} containerSelector="[data-lyric-list]" onSavePhrase={learnerMode ? (term, index) => setNotebookEntry(noteFromLine(song, index, term, effectiveEnglish[index], pinyinLines[index] || '')) : undefined} />
                  <SongShare title={displayTitle} artist={primaryArtist} slug={song.slug} />
+                 {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
+                   <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary">Karaoke</Link>
+                 )}
              </div>
            </div>
 
            {/* Learner tools stay one tap away so phones reach the lyrics first. */}
-           <details onToggle={event => { if (event.currentTarget.open) { setToolsOpened(true); trackFeature('study_tools'); } }} className="group/tools rounded-xl border border-slate-800 text-sm text-slate-300">
+           {learnerMode && <details onToggle={event => { if (event.currentTarget.open) { setToolsOpened(true); trackFeature('study_tools'); } }} className="group/tools rounded-xl border border-slate-800 text-sm text-slate-300">
              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-slate-400 hover:text-slate-200 [&::-webkit-details-marker]:hidden">
                <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open/tools:rotate-180" /> Study tools
                {(pronunciation.mode === 'jyutping' || hints.pinyinAbove > 0) && <span className="text-xs text-primary">{[pronunciation.mode === 'jyutping' && 'Jyutping', hints.pinyinAbove > 0 && `${pronunciation.label} for HSK ${hints.pinyinAbove + 1}+`].filter(Boolean).join(' · ')}</span>}
              </summary>
              <div className="space-y-3 border-t border-slate-800 p-3">
-               <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                 Pronunciation
-                 <select value={pronunciation.mode} onChange={event => { pronunciation.choose(event.target.value); trackFeature('pronunciation', { mode: event.target.value }); }} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                   <option value="pinyin">Mandarin pinyin</option>
-                   <option value="jyutping">Cantonese Jyutping</option>
-                 </select>
-               </label>
-               {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="max-w-prose text-xs text-slate-400">Jyutping uses tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
                <label className="flex flex-wrap items-center gap-x-3 gap-y-1">
                  Show {pronunciation.label} for
                  <select value={hints.pinyinAbove} onChange={event => { setHints(previous => ({ ...previous, pinyinAbove: Number(event.target.value) })); trackFeature('pinyin_level', { level: Number(event.target.value) }); }} className="min-h-11 max-w-full rounded-lg border border-slate-600 bg-slate-900 px-3 text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
@@ -611,12 +617,9 @@ const SongPage = () => {
                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                  {pronunciation.mode !== 'jyutping' && <TonePractice chinese={song.lyrics_chinese} pinyin={song.lyrics_pinyin} scriptMode={scriptMode} />}
                  <SongPrint pronunciationLabel={pronunciation.label} slug={song.slug} title={displayTitle} artist={primaryArtist} original={chineseLines} pinyin={pinyinLines} english={effectiveEnglish} />
-                 {videoId && (isAdmin(user, profile) || loadCues(song.slug, Infinity).length > 0) && (
-                   <Link to={`/song/${song.slug}/karaoke`} className="min-h-11 inline-flex items-center text-xs text-slate-400 hover:text-primary">Karaoke</Link>
-                 )}
                </div>
              </div>
-           </details>
+           </details>}
            {pronunciation.loading && <p role="status" className="text-xs text-slate-400">Loading Jyutping…</p>}
            {pronunciation.error && <div role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-rose-300"><p>Couldn’t load Jyutping.</p><button type="button" onClick={() => pronunciation.choose('pinyin')} className="min-h-11 text-primary hover:underline">Use Mandarin pinyin</button></div>}
            <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-300">
@@ -632,7 +635,7 @@ const SongPage = () => {
                </label>
              )}
            </fieldset>
-           {(!hints.pinyin || !hints.english || hints.pinyinAbove > 0) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
+           {learnerMode && (!hints.pinyin || !hints.english || hints.pinyinAbove > 0) && <p className="text-xs text-slate-400">Try reading a line, then reveal its hints to check yourself.</p>}
            <p className="text-xs text-slate-400">Select a line to compare translations or join the discussion.</p>
            {/* LYRICS LIST */}
            <div className="space-y-4" data-lyric-list data-lyric-font={lyricFont} data-pinyin-room={roomy ? 'true' : undefined} style={{ '--pinyin-room': `${pinyinRoom}em` }}>
@@ -661,7 +664,7 @@ const SongPage = () => {
                     lyricColors={lyricColors}
                     onClick={handleLineClick}
                   />
-                  {(((!hints.pinyin || pinyinFor) && [...line].some(char => isChinese(char) && !(hints.pinyin && pinyinFor(char)))) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
+                  {learnerMode && (((!hints.pinyin || pinyinFor) && [...line].some(char => isChinese(char) && !(hints.pinyin && pinyinFor(char)))) || (!hints.english && activeTranslation.trim() && !repeatsOriginal(line, activeTranslation))) && (
                     <button type="button" aria-label={`${revealedLines.has(index) ? 'Hide' : 'Reveal'} hints for line ${index + 1}`} aria-expanded={revealedLines.has(index)}
                       onClick={() => { trackFeature('reveal_hints'); setRevealedLines(previous => { const next = new Set(previous); if (next.has(index)) next.delete(index); else next.add(index); return next; }); }}
                       className="ml-4 min-h-11 px-2 text-xs text-slate-400 hover:text-primary">
@@ -670,7 +673,7 @@ const SongPage = () => {
                   )}
                   <LineActions pronunciationLabel={pronunciation.label} index={index} canonicalLines={canonicalLines}
                     line={{ original: line, pinyin: fontSettings.pinyin >= 0 ? py : '', english: activeTranslation }}
-                    onCard={setCardLine} onNotebook={lineIndex => setNotebookEntry(noteFromLine(song, lineIndex, undefined, effectiveEnglish[lineIndex], pinyinLines[lineIndex] || ''))} />
+                    onCard={setCardLine} onNotebook={learnerMode ? lineIndex => setNotebookEntry(noteFromLine(song, lineIndex, undefined, effectiveEnglish[lineIndex], pinyinLines[lineIndex] || '')) : undefined} />
                 </div>
               );
             });
@@ -744,7 +747,7 @@ const SongPage = () => {
                      <span>Lines</span>
                      <span className="text-slate-300">{chineseLines.filter(l => l.trim()).length}</span>
                    </div>
-                   <React.Suspense fallback={null}><ReadingLevel song={song} scriptMode={scriptMode} /></React.Suspense>
+                   {learnerMode && <React.Suspense fallback={null}><ReadingLevel song={song} scriptMode={scriptMode} /></React.Suspense>}
                    {englishLines.some((l, i) => l.trim() && !repeatsOriginal(canonicalLines[i], l)) && (
                      <div className="flex justify-between text-slate-400">
                        <span>Translation</span>

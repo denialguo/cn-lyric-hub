@@ -39,6 +39,7 @@ test('pinyin can be limited to characters above an HSK level', { timeout: 180_00
   for (const width of [1280, 390]) {
     await t.test(`at ${width}px`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [];
       page.on('pageerror', error => errors.push(error.message));

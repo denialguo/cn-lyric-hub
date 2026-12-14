@@ -31,6 +31,10 @@ export const ThemeProvider = ({ children }) => {
     readJson('lyric-colors', { pinyin: 'default', hanzi: 'default', english: 'default' })
   );
 
+  // Learner mode: study tools (HSK levels, notebook, tone practice…) stay hidden until a reader opts in.
+  const [learnerMode, setLearnerMode] = useState(() => readString('learner-mode', '') === '1');
+  useEffect(() => { writeString('learner-mode', learnerMode ? '1' : ''); }, [learnerMode]);
+
   // Enable transitions only after initial paint is done
   useEffect(() => {
     const timer = setTimeout(() => { transitionsEnabled.current = true; }, 100);
@@ -89,6 +93,8 @@ export const ThemeProvider = ({ children }) => {
         toggleScript,
         lyricColors,
         setLyricColors,
+        learnerMode,
+        setLearnerMode,
       }}
     >
       {children}

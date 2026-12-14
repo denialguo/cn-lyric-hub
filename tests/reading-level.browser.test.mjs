@@ -45,6 +45,7 @@ test('reading level: song details and easiest-first browsing', { timeout: 180_00
 
   const open = async ({ width, failLevels = false } = {}) => {
     const context = await browser.newContext({ viewport: { width: width || 1280, height: 844 } });
+    await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
     const page = await context.newPage();
     const state = { errors: [], writes: [], idQueries: [], levelFetches: 0, failLevels };
     page.on('pageerror', error => state.errors.push(error.message));

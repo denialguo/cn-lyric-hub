@@ -95,6 +95,12 @@ test('a song video poster paints from the prerendered HTML in the same box React
           const top = await live.page.locator('[data-lyric-index="0"]').evaluate(node => node.getBoundingClientRect().top);
           assert.ok(top < 844, `first lyric at ${Math.round(top)}px`);
           assert.ok(await live.page.evaluate(() => [...document.querySelectorAll('button, a, summary')].every(node => { const r = node.getBoundingClientRect(); return !r.width || (r.left >= 0 && r.right <= innerWidth); })), 'No control hangs off-screen');
+          // Learner tools are opt-in: hidden by default, one switch in Appearance shows them.
+          const tools = live.page.locator('summary', { hasText: 'Study tools' });
+          assert.equal(await tools.count(), 0);
+          await live.page.getByRole('button', { name: 'Appearance', exact: true }).click();
+          await live.page.getByRole('switch', { name: 'Learner tools', exact: true }).click();
+          await tools.waitFor();
         }
       } finally { await still.context.close(); await live.context.close(); }
     });

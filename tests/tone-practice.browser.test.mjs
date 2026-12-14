@@ -45,6 +45,7 @@ test('tone practice', { timeout: 120_000 }, async t => {
   browser = await chromium.launch();
   const open = async (voices, width) => {
     const context = await browser.newContext({ viewport: { width, height: 844 } });
+    await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
     await context.addInitScript(fakeSpeech, voices);
     await context.route('**/*', route => {
       const url = new URL(route.request().url());

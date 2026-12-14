@@ -41,6 +41,7 @@ test('word glosses in the line panel', { timeout: 120_000 }, async t => {
   for (const width of [390, 1280]) {
     await t.test(`at ${width}px`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       const page = await context.newPage();
       const errors = [], writes = [], shardRequests = [];
       let failShards = width === 1280;

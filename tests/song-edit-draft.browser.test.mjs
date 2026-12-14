@@ -26,6 +26,7 @@ test('lyric drafts survive interruption without publishing or restoring stale ve
   for (const width of [390, 1280]) {
     await t.test(`restore, storage and publish guards at ${width}px`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 } });
+      await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
       let live = { ...song }, accept = false;
       const submissions = [], unexpected = [], errors = [];
       const user = { id: account, email: 'fixture@example.test', is_anonymous: false, user_metadata: {} };

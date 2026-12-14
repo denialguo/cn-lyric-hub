@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useTheme } from '../context/ThemeContext';
 import { ThumbsUp, MessageSquare, Globe, X, Send, Loader2, Trash2, RotateCcw, Copy, Flag, Heart, BookA } from 'lucide-react';
 import LineGlossary from './LineGlossary';
 import ThreadedComments from './ThreadedComments';
@@ -39,6 +40,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
   }, []);
 
   const [activeTab, setActiveTab] = useState('translations');
+  const { learnerMode } = useTheme();
   const [translations, setTranslations] = useState([]);
   const [comments, setComments] = useState([]); 
   const [loading, setLoading] = useState(true);
@@ -443,7 +445,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
         >
           <MessageSquare size={14} /> Discussion ({generalComments.length})
         </button>
-        {/\p{Script=Han}/u.test(originalContent || '') && <button
+        {learnerMode && /\p{Script=Han}/u.test(originalContent || '') && <button
           onClick={() => { setActiveTab('words'); trackFeature('words_tab'); }}
           aria-pressed={activeTab === 'words'}
           className={`flex-1 py-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'words' ? 'text-primary bg-primary/5 border-b-2 border-primary' : 'text-slate-500 hover:text-slate-300'}`}
@@ -454,7 +456,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
 
       {/* CONTENT */}
       <div data-lyric-comment-scroll className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 space-y-6">
-        {activeTab === 'words' && !archiveOnly ? (
+        {activeTab === 'words' && learnerMode && !archiveOnly ? (
             <LineGlossary text={originalContent} pinyin={mandarinPinyin ?? (pronunciationLabel === 'pinyin' ? pinyinContent : undefined)} />
         ) : loading ? (
             <div className="flex justify-center py-10"><Loader2 className="animate-spin text-slate-500" /></div>
@@ -619,7 +621,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
       </div>
 
       {/* FOOTER INPUT */}
-      {!archiveOnly && activeTab !== 'words' && <div className="p-4 bg-slate-950 border-t border-slate-800">
+      {!archiveOnly && (activeTab !== 'words' || !learnerMode) && <div className="p-4 bg-slate-950 border-t border-slate-800">
         {!isRealAccount(user) && <Link to="/login" className="block text-center min-h-11 py-2 text-primary text-sm">Sign in to contribute</Link>}
 
         {activeTab === 'translations' ? (

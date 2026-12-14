@@ -59,7 +59,7 @@ const INTRO_GAPS_MS = Array.from({ length: 10 }, (_, i) => 70 + 230 * (i / 9) **
 
 const HomePage = () => {
   const { user, profile } = useAuth();
-  const { scriptMode } = useTheme();
+  const { scriptMode, learnerMode } = useTheme();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
@@ -300,7 +300,7 @@ const HomePage = () => {
                 {catalogue?.topics?.map(item => <option key={item.name} value={item.name}>{item.name} ({item.count})</option>)}
               </select>
             </div>
-            {!searchQuery.trim() && <div className="w-full min-w-0 sm:w-auto">
+            {!searchQuery.trim() && (learnerMode || level > 0) && <div className="w-full min-w-0 sm:w-auto">
               <label htmlFor="song-level" className="mb-1 block text-xs text-slate-400">Reading level</label>
               <select id="song-level" name="level" value={levelDraft} onChange={event => setLevelDraft(event.target.value)} aria-describedby="song-level-hint" className="min-h-11 w-full max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-base text-slate-200 sm:w-48">
                 <option value="">Any level</option>
@@ -312,7 +312,7 @@ const HomePage = () => {
             {topic && <button type="button" onClick={() => setTopic('')} className="min-h-11 px-2 text-sm text-slate-400 hover:text-primary">Clear topic</button>}
             {level > 0 && !searchQuery.trim() && <button type="button" onClick={() => setFilters(topic, '')} className="min-h-11 px-2 text-sm text-slate-400 hover:text-primary">Clear level</button>}
           </form>
-          {!searchQuery.trim() && <p id="song-level-hint" className="mt-2 text-xs text-slate-500">Reading level: the HSK band covering 95% of a song’s characters.</p>}
+          {!searchQuery.trim() && (learnerMode || level > 0) && <p id="song-level-hint" className="mt-2 text-xs text-slate-500">Reading level: the HSK band covering 95% of a song’s characters.</p>}
         </search>
 
         {!loading && debouncedQuery && songs.length > 0 && (searchInfo.artists.length > 0 || searchInfo.fuzzy || searchInfo.meaning) && (

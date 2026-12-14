@@ -51,6 +51,7 @@ test('hear a line with an installed Chinese voice', { timeout: 120_000 }, async 
 
   const open = async (voices, width = 390) => {
     const context = await browser.newContext({ viewport: { width, height: 844 } });
+    await context.addInitScript(() => localStorage.setItem('learner-mode', '1')); // study tools are opt-in
     await context.addInitScript(fakeSpeech, voices);
     const page = await context.newPage();
     const errors = [];

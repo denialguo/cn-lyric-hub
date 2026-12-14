@@ -7,7 +7,7 @@ import { track } from '@vercel/analytics';
  * ponytail: Vercel's Hobby plan doesn't report custom events; they show up once the plan allows,
  * or swap `track` for a Supabase counter if that's cheaper.
  */
-export const FEATURE_EVENTS = new Set(['study_tools', 'pronunciation', 'pinyin_level', 'pinyin_guide', 'hear_line', 'tone_practice',
+export const FEATURE_EVENTS = new Set(['study_tools', 'learner_mode', 'pronunciation', 'pinyin_level', 'pinyin_guide', 'hear_line', 'tone_practice',
   'tone_practice_done', 'words_tab', 'reveal_hints', 'search_meaning', 'video_play', 'save_song', 'phrase_lookup', 'print']);
 const SAFE = value => typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && /^[a-z0-9-]{1,20}$/.test(value));
 const sent = new Set();
