@@ -505,7 +505,8 @@ const SongPage = () => {
                     {showSettings && (
                       <M.div initial={{ opacity: 0, y: -8, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: .97 }} transition={{ type: 'spring', duration: .25, bounce: .15 }} style={{ transformOrigin: 'top right' }} id="lyric-appearance" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setShowSettings(false); settingsRef.current?.querySelector('button')?.focus(); } }} className="fixed right-4 top-20 sm:absolute sm:right-0 sm:top-full mt-3 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-4 w-80 max-w-[calc(100vw-2rem)] sm:max-w-full max-h-[calc(100dvh-7rem)] sm:max-h-[70dvh] overflow-y-auto">
                           
-                          <div className="flex justify-end">
+                          <div className="-mt-2 -mr-2 mb-2 flex items-center justify-between">
+                            <p className="text-sm font-bold text-white">Appearance</p>
                             <button type="button" aria-label="Close appearance" onClick={() => { setShowSettings(false); settingsRef.current?.querySelector('button')?.focus(); }} className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:text-white"><X size={18} aria-hidden="true" /></button>
                           </div>
                           <SwitchRow id="show-pinyin-label" label={`Show ${pronunciation.label}`} checked={hints.pinyin}
@@ -534,14 +535,14 @@ const SongPage = () => {
                             <option value="elegant">Elegant — display serif</option>
                             <option value="mono">Monospace — typewriter</option>
                           </select>
-                          <p className="text-xs text-slate-400 mt-2">Fonts vary by device; unavailable styles use a fallback.</p>
+                          <p className="text-xs text-slate-400 mt-2">Fonts vary by device. If one isn’t available, a similar font is used.</p>
                           <label htmlFor="lyric-pronunciation" className="text-xs text-slate-400 block mt-4 mb-2">Pronunciation</label>
                           <select id="lyric-pronunciation" value={pronunciation.mode} onChange={event => { pronunciation.choose(event.target.value); trackFeature('pronunciation', { mode: event.target.value }); }}
                             className="w-full min-h-11 bg-slate-950 text-slate-200 border border-slate-700 rounded-lg px-3 text-base sm:text-sm">
                             <option value="pinyin">Mandarin pinyin</option>
                             <option value="jyutping">Cantonese Jyutping</option>
                           </select>
-                          {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="text-xs text-slate-400 mt-2">Tone numbers 1–6. Readings are automatic; compare with the recording.</p>}
+                          {pronunciation.mode === 'jyutping' && !pronunciation.error && <p className="text-xs text-slate-400 mt-2">Tone numbers 1–6. Readings are automatic, so check them against the recording.</p>}
                           <div className="h-px bg-slate-800 my-4" />
 
                           {/* SIZE CONTROLS */}

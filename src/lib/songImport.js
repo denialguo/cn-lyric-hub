@@ -21,7 +21,7 @@ const CREDIT_LINE = /^\s*(作词|作曲|编曲|詞|曲|词|制作人|监制|混�
 const SECTION_LINE = /^\s*[[【(（]\s*(verse|chorus|pre-?chorus|bridge|intro|outro|hook|refrain|interlude|主歌|副歌|间奏|前奏|尾奏|桥段)[^\]】)）]*[\]】)）]\s*$/i;
 export const metadataLineReason = text =>
   CREDIT_LINE.test(text) ? 'looks like a credit (put it in "credits", not the lyrics)'
-    : SECTION_LINE.test(text) ? 'looks like a section marker such as [Chorus] (remove it; only sung lines belong in "lines")'
+    : SECTION_LINE.test(text) ? 'looks like a section marker such as [Chorus] (remove it, since only sung lines belong in "lines")'
     : null;
 const isText = value => typeof value === 'string' && value.trim() !== '';
 const oneLine = value => value.replace(/\s*[\r\n]+\s*/g, ' ').trim();

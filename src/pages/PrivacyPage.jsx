@@ -80,7 +80,7 @@ const PrivacyPage = () => (
       <Bullets
         items={[
           <><strong>Access</strong> — ask for a copy of the data we hold about you.</>,
-          <><strong>Correction</strong> — most of it you can edit yourself on your profile page; ask us for anything you cannot.</>,
+          <><strong>Correction</strong> — most of it you can edit yourself on your profile page. Ask us for anything you can’t.</>,
           <><strong>Deletion</strong> — ask us to delete your account. We will remove your profile, avatar, email address, comments, and submissions. Where a translation of yours has been voted on or built upon by other people, we may keep the text and detach your name from it rather than delete it, so the shared work is not damaged. Tell us if you would rather it were deleted outright and we will do that instead.</>,
           <><strong>Objection and portability</strong> — ask and we will explain what applies and act on it.</>,
         ]}

@@ -30,7 +30,7 @@ export default function TimingTools({
         <span className="inline-flex items-center gap-2"><Timer size={16} aria-hidden="true" /> Timing editor</span>
         <span className="text-xs font-normal text-slate-400">{originLabel || 'edits are kept in this browser until you verify'}</span>
       </p>
-      <p className="text-xs text-slate-400">Play the video. When the highlighted line starts, press <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">T</kbd> or the button. Click any line to hear it again; use ±0.1 to fine-tune. <span className="text-emerald-400">✓</span> matched, <span className="text-amber-400">~</span> uncertain, <span className="text-slate-500">?</span> not stamped.</p>
+      <p className="text-xs text-slate-400">Play the video. When the highlighted line starts, press <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">T</kbd> or the button. Click any line to hear it again, and use ±0.1 to fine-tune. <span className="text-emerald-400">✓</span> matched, <span className="text-amber-400">~</span> uncertain, <span className="text-slate-500">?</span> not stamped.</p>
       <div className="rounded-lg bg-slate-900 p-3 min-h-[3.5rem]">
         {done ? <p className="text-sm text-emerald-300">Every line is stamped. Review, then verify.</p>
           : <><p className="text-xs text-slate-500">Next: line {pointerLine + 1}</p><p className="text-slate-100">{lyricLines[pointerLine]}</p></>}

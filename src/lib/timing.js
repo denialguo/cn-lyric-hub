@@ -132,7 +132,7 @@ export function parseDraft(text, lineCount, expect = {}) {
   }
   const warnings = [];
   const videoId = typeof raw?.youtube_video_id === 'string' ? raw.youtube_video_id : null;
-  if (videoId && expect.videoId && videoId !== expect.videoId) warnings.push('This draft was made for a different video; timings may not line up.');
+  if (videoId && expect.videoId && videoId !== expect.videoId) warnings.push('This draft was made for a different video, so timings may not line up.');
   const dropped = list.length - cues.length;
   if (dropped > 0) warnings.push(`${dropped} cue(s) didn’t fit this song and were skipped.`);
   return {

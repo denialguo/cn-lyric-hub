@@ -40,7 +40,7 @@ export default function Notebook({ onNavigate }) {
         finally { setImporting(false); }
       }} /></label>
     </div>
-    {notes.length > 0 && <details className="mb-4 text-xs text-slate-400"><summary className="inline-flex min-h-11 cursor-pointer items-center">Import into Anki</summary><p>Backups add missing entries and keep existing notes. Import the TSV as two fields: Front and Back. The front keeps the word or line with its source context; the back contains your notes, pronunciation and translation. HTML is disabled.</p></details>}
+    {notes.length > 0 && <details className="mb-4 text-xs text-slate-400"><summary className="inline-flex min-h-11 cursor-pointer items-center">Import into Anki</summary><p>Backups add missing entries and keep existing notes. Import the TSV as two fields: Front and Back. The front keeps the word or line with its source context. The back has your notes, pronunciation and translation. HTML is disabled.</p></details>}
     {message && <p role={message.kind} className={`mb-3 text-sm ${message.kind === 'alert' ? 'text-rose-300' : 'text-slate-300'}`}>{message.text}</p>}
     {importing && <p role="status" className="mb-3 text-sm text-slate-400">Importing backup…</p>}
     {error && <p role="alert" className="mb-4 text-sm text-rose-300">{error}</p>}

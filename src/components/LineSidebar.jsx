@@ -369,7 +369,7 @@ const LineSidebar = ({ songId, lineIndex, canonicalLines, originalContent, pinyi
 
         if (error) {
                 console.error(error);
-                toast.error("Couldn’t save your comment. Your draft is still here; try again.");
+                toast.error("Couldn’t save your comment. Your draft is still here, so try again.");
                 return false;
         } else {
                 fetchData();

@@ -9,7 +9,7 @@ const TermsPage = () => (
     description={STATIC_PAGES.terms.description}
     canonicalPath="/terms"
     updated="9 September 2026"
-    intro="CN Lyrics is a free, non-commercial project run by one person. By using the site you agree to what follows. It is written to be readable rather than impressive; if something here is unclear, ask."
+    intro="CN Lyrics is a free, non-commercial project run by one person. By using the site you agree to what follows. It is written to be readable rather than impressive. If something here is unclear, ask."
   >
     <Section heading="1. Using the site">
       <p>You may browse, read, and study anything on this site without an account. If you create an account, you are responsible for what happens under it and for keeping your sign-in details to yourself. You must be at least 13 years old to create an account.</p>
@@ -17,7 +17,7 @@ const TermsPage = () => (
 
     <Section heading="2. Content you contribute">
       <p><strong>You keep ownership of what you write.</strong> Translations, comments, song notes, and credits you contribute remain yours.</p>
-      <p><strong>You give us permission to publish it.</strong> By submitting content you grant CN Lyrics a non-exclusive, worldwide, royalty-free licence to display, store, reproduce, and adapt it on the site, and to let other users read it and build on it. This licence exists so the site can function; it is not a transfer of ownership, and it does not let us sell your work.</p>
+      <p><strong>You give us permission to publish it.</strong> By submitting content you grant CN Lyrics a non-exclusive, worldwide, royalty-free licence to display, store, reproduce, and adapt it on the site, and to let other users read it and build on it. This licence exists so the site can work. It is not a transfer of ownership, and it does not let us sell your work.</p>
       <p><strong>Contributions are public and collaborative.</strong> Anything you post is visible to everyone. Other people may vote on your translations, reply to your comments, and submit improved versions. Expect your work to be edited, superseded, or discussed.</p>
       <p><strong>Only submit what you have the right to submit.</strong> Do not post translations copied from somewhere else, or content you do not have permission to share. Write your own.</p>
     </Section>

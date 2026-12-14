@@ -74,10 +74,10 @@ export function scoreVideo(song, video, expectedDuration) {
   if (officialArtist) reasons.push('verified channel name matches artist (review identity)');
   else if (officialLabel) reasons.push('verified recognized label channel (review artist relationship)');
   else if (topic) reasons.push('artist Topic channel with auto-generated release description');
-  else warnings.push('Official provenance unconfirmed; review uploader and recording.');
+  else warnings.push('Not confirmed as official. Check the uploader and recording.');
   reasons.push('title spelling matches');
   if (artistInTitle) reasons.push('artist spelling in video title');
-  if (gap === null) warnings.push('Duration unavailable; cannot validate recording length.');
+  if (gap === null) warnings.push('No duration, so the recording length can’t be checked.');
   else if (gap <= 2) reasons.push('duration within 2 seconds');
   else if (gap <= 6) warnings.push(`Minor duration mismatch (${delta > 0 ? '+' : ''}${delta}s).`);
   else warnings.push(`Duration mismatch (${delta > 0 ? '+' : ''}${delta}s); possible intro/outro or different recording. Offset unknown.`);
@@ -89,7 +89,7 @@ export function scoreVideo(song, video, expectedDuration) {
   if (rejected.length) confidence = 0;
   if (!official && gap !== null && gap > 6) rejected.push('unofficial upload with unexplained duration mismatch');
   const broadcast = /\b(?:ttv|zjstv|cctv|tvb)\b|zhejiang stv|浙江卫视|浙江衛視|台視|台视/i.test(video.channel || '');
-  if (broadcast && !/\blive\b|現場|现场|演唱[會会]/i.test(`${song.title_zh} ${song.title_en}`)) rejected.push('broadcast performance; studio recording unconfirmed');
+  if (broadcast && !/\blive\b|現場|现场|演唱[會会]/i.test(`${song.title_zh} ${song.title_en}`)) rejected.push('broadcast performance, studio recording unconfirmed');
   if (rejected.length) confidence = 0;
   const safe = !rejected.length && gap !== null && (official || reputable);
   return { ...video, youtube_url: `https://www.youtube.com/watch?v=${video.video_id}`, duration, duration_delta: delta,
