@@ -57,7 +57,7 @@ export default function TonePractice({ chinese, pinyin, scriptMode }) {
   const next = () => {
     const at = index + 1;
     setIndex(at);
-    if (at === round.length) trackFeature('tone_practice_done', { correct: answers.filter((tone, i) => round[i] && tone === round[i].tone).length, of: round.length });
+    if (at === round.length) trackFeature('tone_practice_done');
     if (at < round.length) play(round[at], at);
   };
   const show = char => scriptMode === 'traditional' ? tify(char) : sify(char);

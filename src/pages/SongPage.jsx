@@ -133,7 +133,7 @@ const SongPage = () => {
   const [notebookEntry, setNotebookEntry] = useState(null);
   useEffect(() => { setNotebookEntry(null); }, [slug]);
   const [showTop, setShowTop] = useState(false);
-  const { scriptMode, toggleScript, lyricColors, setLyricColors, learnerMode, setLearnerMode } = useTheme(); 
+  const { scriptMode, toggleScript, lyricColors, setLyricColors, learnerMode, setLearnerMode } = useTheme();
   
   const [song, setSong] = useState(() => readPrerenderedPage('song', slug));
   const recording = useMemo(() => recordingFor(song), [song]);

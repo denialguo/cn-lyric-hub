@@ -8,7 +8,7 @@ const PrivacyPage = () => (
     title="Privacy Policy"
     description={STATIC_PAGES.privacy.description}
     canonicalPath="/privacy"
-    updated="9 September 2026"
+    updated="14 December 2026"
     intro="CN Lyrics is a non-commercial project run by one person. This page explains exactly what data the site collects, why, where it lives, and how to get it removed. There are no ads, no data sales, and no advertising trackers."
   >
     <Section heading="1. The short version">
@@ -55,7 +55,7 @@ const PrivacyPage = () => (
     </Section>
 
     <Section heading="5. Analytics">
-      <p>We use Vercel Analytics and Vercel Speed Insights to see which pages are visited and how quickly they load. These are aggregated and cookieless: they record things like page path, referrer, country, and device type. They do not follow you across other websites and we cannot use them to identify you individually.</p>
+      <p>We use Vercel Analytics and Vercel Speed Insights to measure page visits, load times and use of features such as pronunciation controls and study tools. These cookieless reports can include the page path, referrer, country and device type. We remove query strings and fragments from the page URL sent to these tools. Feature events can include the pronunciation system or hint level selected. They exclude search text, lyric text, notes and practice scores.</p>
     </Section>
 
     <Section heading="6. Other services your browser contacts">

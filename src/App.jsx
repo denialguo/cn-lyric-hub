@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from '@vercel/speed-insights/react';
+import { publicPageEvent } from './lib/analytics';
 import { AuthProvider } from './context/AuthContext';
 import { LazyMotion, MotionConfig } from 'motion/react';
 
@@ -73,8 +74,8 @@ const App = () => {
 
           <Footer />
 
-          <Analytics />
-          <SpeedInsights />
+          <Analytics beforeSend={publicPageEvent} />
+          <SpeedInsights beforeSend={publicPageEvent} />
         </div>
       </Router>
     </AuthProvider>
